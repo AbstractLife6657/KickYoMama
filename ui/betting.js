@@ -143,18 +143,23 @@ function saveParlayState(){
 }
 function show(html){put('#message',html);$('#info').showModal();if(typeof syncGameOverlay==='function')syncGameOverlay()}
 
+function applyWinMaxState(m){
+  document.body.classList.toggle('win-maximized',!!m);
+  const btn=$('#winMaxBtn'), sMax=$('#winMaxSvg'), sRes=$('#winRestoreSvg');
+  if(sMax)sMax.style.display=m?'none':'';
+  if(sRes)sRes.style.display=m?'':'none';
+  if(btn)btn.title=m?'还原窗口':'最大化窗口';
+}
 function syncWinMaxIcon(){
-  invoke('win_is_maximized').then(m=>{
-    const btn=$('#winMaxBtn');
-    if(btn){btn.textContent=m?'❐':'☐';btn.title=m?'还原窗口':'最大化窗口'}
-  }).catch(()=>{});
+  invoke('win_is_maximized').then(applyWinMaxState).catch(()=>{});
+}
+function startWinResize(dir){
+  if(document.body.classList.contains('win-maximized'))return;
+  invoke('win_start_resize',{dir}).catch(()=>{});
 }
 function winAction(act){
   if(act==='min')invoke('win_minimize').catch(()=>{});
-  else if(act==='max')invoke('win_toggle_maximize').then(m=>{
-    const btn=$('#winMaxBtn');
-    if(btn){btn.textContent=m?'❐':'☐';btn.title=m?'还原窗口':'最大化窗口'}
-  }).catch(()=>{});
+  else if(act==='max')invoke('win_toggle_maximize').then(applyWinMaxState).catch(()=>{});
   else if(act==='close')invoke('win_close').catch(()=>{});
 }
 
@@ -268,8 +273,10 @@ function updateLogo(){
   else el.style.display='none';
 }
 
+let _modeSwitchLock=false;
 function setAppMode(mode,silent=false){
   let target=mode==='betting'?'betting':'hub';
+  if(!silent&&(_modeSwitchLock||appMode===target))return;
   const apply=()=>{
     if(target==='betting'&&typeof forceHideGameNow==='function')forceHideGameNow();
     appMode=target;
@@ -282,9 +289,11 @@ function setAppMode(mode,silent=false){
       document.title='踢你妈 KYM · 绿茵足球数据中心';
       workspace='dqd';
       setSearchMode('dqd');
+      // Prevent secondary stage fade-in animation from double-firing right after SevenMotion green curtain!
+      if(!silent&&typeof lastSceneKey!=='undefined')lastSceneKey='hub:'+dqdTab;
     }else{
       document.title='赌你妈 BYM PRO · 实盘盘口分析 & 智能打串 & DeepSeek AI';
-      document.body.classList.remove('panel-open','sch-open','dir-open','match-open','player-open','team-open','dock-hidden','sheet-immersive');
+      document.body.classList.remove('panel-open','sch-open','dir-open','match-open','player-open','team-open','cr7-open','utd-open','dock-hidden','sheet-immersive');
       if(workspace==='dqd')workspace='live';
       setSearchMode('odds');
       if(!silent&&!authExpired&&$('#token').value.trim()&&$('#cuid').value.trim()){
@@ -294,12 +303,14 @@ function setAppMode(mode,silent=false){
     }
     updateNavActive();
     render();
-    if(appMode==='betting'&&typeof triggerStageEnter==='function'){
+    if(appMode==='betting'&&silent&&typeof triggerStageEnter==='function'){
       triggerStageEnter($('main.bet-main'),'betting');
     }
   };
   if(!silent&&typeof runSceneTransition==='function'&&appMode!==target){
-    runSceneTransition(target==='betting'?'betting':('hub:'+dqdTab),apply);
+    _modeSwitchLock=true;
+    let p=runSceneTransition(target==='betting'?'betting':('hub:'+dqdTab),apply);
+    Promise.resolve(p).finally(()=>{_modeSwitchLock=false});
   }else{
     apply();
   }
@@ -1227,6 +1238,8 @@ function updateNavActive(){
   $('#hubNavNews')?.classList.toggle('on',dqdTab==='news');
   $('#hubNavDir')?.classList.toggle('on',dqdTab==='directory'&&dqdLeagueTab!=='standings');
   $('#hubNavGame')?.classList.toggle('on',dqdTab==='game');
+  $('#hubNavCr7')?.classList.toggle('on',dqdTab==='cr7');
+  $('#hubNavUtd')?.classList.toggle('on',dqdTab==='utd');
   $('#hubNavFav')?.classList.toggle('on',dqdTab==='fav');
   if(typeof renderHubLeagueRail==='function')renderHubLeagueRail();
 }
@@ -2191,6 +2204,11 @@ window.addEventListener('DOMContentLoaded',()=>{
   if(tb){
     tb.addEventListener('mousedown',e=>{
       if(e.button!==0||e.target.closest('button,input,select,a,.brand-box'))return;
+      if(!document.body.classList.contains('win-maximized')&&e.clientY<=6){
+        let dir=e.clientX<=14?'nw':(e.clientX>=window.innerWidth-14?'ne':'n');
+        startWinResize(dir);
+        return;
+      }
       invoke('win_start_drag').catch(()=>{});
     });
     tb.addEventListener('dblclick',e=>{

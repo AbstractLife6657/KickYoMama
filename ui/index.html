@@ -7,6 +7,11 @@
 </head>
 <body class="hub-mode">
 
+<!-- Native Frameless Top-Edge & Corner Resize Grips (fixes top-edge resize when unmaximized) -->
+<div class="win-resize-n" onmousedown="startWinResize('n')" aria-hidden="true"></div>
+<div class="win-resize-nw" onmousedown="startWinResize('nw')" aria-hidden="true"></div>
+<div class="win-resize-ne" onmousedown="startWinResize('ne')" aria-hidden="true"></div>
+
 <!-- Frameless Minimalist Concept Header (Draggable Window Bar) -->
 <header id="titlebar">
   <!-- Hub Brand: 踢你妈 KICK YO MAMA Official Logo -->
@@ -15,7 +20,7 @@
   </div>
 
   <!-- Betting Brand: 赌你妈 BET YO MAMA Official Logo -->
-  <div class="brand-box bet-only brand-bym" onclick="if(window.SevenMotion)SevenMotion.play('both',{force:true})" title="点击预览完整转场动画">
+  <div class="brand-box bet-only brand-bym" ondblclick="event.stopPropagation();if(window.SevenMotion)SevenMotion.play('both',{force:true})" title="双击预览完整双幕转场动画">
     <img class="logo-bet" id="logo" style="display:none">
     <img class="brand-wordmark bym" src="assets/brand/BYM-7.png" alt="赌你妈 BET YO MAMA">
     <span class="bet-brand-sep"></span>
@@ -31,6 +36,8 @@
     <button id="hubNavNews" onclick="openHubTab('news')">新闻</button>
     <button id="hubNavDir" onclick="openLeagueDirectory(dqdLeagueCid,'clubs')">球队与球员</button>
     <button id="hubNavGame" onclick="openHubTab('game')">足一把</button>
+    <button id="hubNavCr7" class="nav-meme nav-cr7" onclick="openHubTab('cr7')" title="阿伟罗今天进球了吗？">👴 阿伟罗</button>
+    <button id="hubNavUtd" class="nav-meme nav-utd" onclick="openHubTab('utd')" title="曼联今天换帅了吗？">👹 曼联换帅</button>
     <button id="hubNavFav" onclick="openHubTab('fav')">关注</button>
   </nav>
 
@@ -68,9 +75,16 @@
 
     <span class="win-sep"></span>
     <div class="win-ctrl">
-      <button onclick="winAction('min')" title="最小化">─</button>
-      <button id="winMaxBtn" onclick="winAction('max')" title="最大化 / 还原">❐</button>
-      <button class="win-x" onclick="winAction('close')" title="关闭">✕</button>
+      <button class="wc-min" onclick="winAction('min')" title="最小化">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3.5" y1="11.5" x2="14.5" y2="11.5"/></svg>
+      </button>
+      <button class="wc-max" id="winMaxBtn" onclick="winAction('max')" title="最大化 / 还原">
+        <svg id="winMaxSvg" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="3.5" width="11" height="11" rx="2.2"/></svg>
+        <svg id="winRestoreSvg" style="display:none" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><rect x="3.2" y="5.8" width="8.6" height="8.6" rx="1.8"/><path d="M6.2 5.8V4.4A1.4 1.4 0 0 1 7.6 3h6A1.4 1.4 0 0 1 15 4.4v6a1.4 1.4 0 0 1-1.4 1.4h-1.8"/></svg>
+      </button>
+      <button class="wc-close win-x" onclick="winAction('close')" title="关闭">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4.5" y1="4.5" x2="13.5" y2="13.5"/><line x1="13.5" y1="4.5" x2="4.5" y2="13.5"/></svg>
+      </button>
     </div>
   </div>
 </header>
@@ -98,6 +112,10 @@
 
     <!-- 1:1 Concept Full-Bleed Club / Team Detail Stage (俱乐部档案与阵容) -->
     <div class="team-stage" id="teamStage" style="display:none"></div>
+
+    <!-- Satirical Meme Modules: 阿伟罗今天进球了吗？ & 曼联今天换帅了吗？ -->
+    <div class="cr7-stage" id="cr7Stage" style="display:none"></div>
+    <div class="utd-stage" id="utdStage" style="display:none"></div>
 
     <!-- Elevated Glass Sheet (News / Game / Fav / Article) -->
     <div class="glass-sheet" id="hubSheet" style="display:none">

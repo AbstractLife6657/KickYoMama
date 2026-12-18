@@ -2203,6 +2203,37 @@ fn win_start_drag(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
+fn win_start_resize(app: tauri::AppHandle, dir: String) {
+    #[cfg(target_os = "windows")]
+    if let Some(w) = app.get_window("main") {
+        if w.is_maximized().unwrap_or(false) {
+            return;
+        }
+        let ht: usize = match dir.as_str() {
+            "w" => 10,  // HTLEFT
+            "e" => 11,  // HTRIGHT
+            "n" => 12,  // HTTOP
+            "nw" => 13, // HTTOPLEFT
+            "ne" => 14, // HTTOPRIGHT
+            "s" => 15,  // HTBOTTOM
+            "sw" => 16, // HTBOTTOMLEFT
+            "se" => 17, // HTBOTTOMRIGHT
+            _ => return,
+        };
+        if let Ok(hwnd) = w.hwnd() {
+            extern "system" {
+                fn ReleaseCapture() -> i32;
+                fn SendMessageW(hwnd: isize, msg: u32, wp: usize, lp: isize) -> isize;
+            }
+            unsafe {
+                ReleaseCapture();
+                SendMessageW(hwnd.0 as isize, 0x00A1, ht, 0);
+            }
+        }
+    }
+}
+
+#[tauri::command]
 fn win_show(app: tauri::AppHandle) {
     if let Some(w) = app.get_window("main") {
         let _ = w.maximize();
@@ -2271,6 +2302,7 @@ fn main() {
             win_is_maximized,
             win_close,
             win_start_drag,
+            win_start_resize,
             win_show
         ])
         .run(tauri::generate_context!())
