@@ -1,0 +1,2343 @@
+#![windows_subsystem = "windows"]
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use flate2::read::GzDecoder;
+use serde_json::{json, Map, Value};
+use std::{
+    collections::HashMap,
+    io::{Read, Write},
+    os::windows::process::CommandExt,
+    path::PathBuf,
+    process::{Command, Stdio},
+    sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc, Mutex, OnceLock,
+    },
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+use tauri::{
+    Emitter, LogicalPosition, LogicalSize, Manager, Rect, WebviewBuilder, WebviewUrl,
+    WebviewWindowBuilder,
+};
+
+const GAME_URL: &str = "https://zuyiba.pages.dev/";
+static GAME_WANT_VISIBLE: AtomicBool = AtomicBool::new(false);
+const GAME_INIT_JS: &str = r#"
+(function(){
+  try {
+    if (!localStorage.getItem('fgd_theme')) {
+      localStorage.setItem('fgd_theme', '"green"');
+    }
+  } catch (_) {}
+})();
+"#;
+
+const HOST: &str = "https://api.71vfi7l.com/yewu11/v1/w/";
+const SITE: &str = "https://user-pc-new.zqt0510.com";
+const DEFAULT_LOGIN_URL: &str = "https://www.9nsyvg.vip:6443/game/sport/ob?enName=YBTY";
+const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
+const MAX_PLAIN: u64 = 32 * 1024 * 1024;
+
+// ---------------------------------------------------------------- 配置持久化
+
+const CONFIG_KEYS: [&str; 8] = [
+    "token",
+    "cuid",
+    "mid",
+    "headers",
+    "login_url",
+    "ai_url",
+    "ai_key",
+    "ai_model",
+];
+
+fn config_path() -> PathBuf {
+    // 优先放在 exe 同目录（便携）；不可写时回退到 %APPDATA%\FootballStudio
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+    {
+        let probe = dir.join(".fs_write_test");
+        if std::fs::write(&probe, b"1").is_ok() {
+            let _ = std::fs::remove_file(probe);
+            return dir.join("config.json");
+        }
+    }
+    let base = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let dir = base.join("FootballStudio");
+    let _ = std::fs::create_dir_all(&dir);
+    dir.join("config.json")
+}
+
+fn read_config() -> Map<String, Value> {
+    let mut out = Map::new();
+    if let Ok(text) = std::fs::read_to_string(config_path()) {
+        if let Ok(Value::Object(m)) =
+            serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}'))
+        {
+            for k in CONFIG_KEYS {
+                if let Some(Value::String(s)) = m.get(k) {
+                    out.insert(k.into(), json!(s));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn write_config_map(m: &Map<String, Value>) -> Result<String, String> {
+    let path = config_path();
+    let text = serde_json::to_string_pretty(&Value::Object(m.clone()))
+        .map_err(|_| "序列化失败")?;
+    std::fs::write(&path, text).map_err(|e| format!("写入失败：{}", e))?;
+    Ok(path.display().to_string())
+}
+
+#[tauri::command]
+fn load_config() -> Value {
+    let mut m = read_config();
+    m.insert("path".into(), json!(config_path().display().to_string()));
+    Value::Object(m)
+}
+
+#[tauri::command]
+fn save_config(config: Value) -> Result<String, String> {
+    let mut m = read_config();
+    let src = config.as_object().ok_or("配置格式无效")?;
+    for k in CONFIG_KEYS {
+        if let Some(Value::String(s)) = src.get(k) {
+            if s.len() > 16384 {
+                return Err(format!("{} 过长", k));
+            }
+            m.insert(k.into(), json!(s));
+        }
+    }
+    write_config_map(&m)
+}
+
+fn merge_auth_into_config(token: &str, cuid: &str) {
+    let mut m = read_config();
+    let mut changed = false;
+    if !token.is_empty() && m.get("token").and_then(|v| v.as_str()) != Some(token) {
+        m.insert("token".into(), json!(token));
+        changed = true;
+    }
+    if !cuid.is_empty() && m.get("cuid").and_then(|v| v.as_str()) != Some(cuid) {
+        m.insert("cuid".into(), json!(cuid));
+        changed = true;
+    }
+    if changed {
+        let _ = write_config_map(&m);
+    }
+}
+
+// ---------------------------------------------------------------- 软件内登录窗口
+
+/// 注入到登录窗口（含体育大厅 iframe）的轻量只读监听器：
+/// 仅在体育大厅真实发出带 requestId + checkId(pc-...) / yewu 接口请求，
+/// 且服务端返回 HTTP 200 且非 0401 鉴权失败后才同步并关闭窗口；
+/// 彻底避免误抓入口 URL 临时 token 或已过期缓存 token 导致「登录后还让重新登录」。
+const AUTH_OBSERVER_JS: &str = r#"
+(function(){
+  try {
+  if (window.__fsAuthObs) return;
+  window.__fsAuthObs = true;
+  var state = { token: '', cuid: '', verified: false, seenOb: false, sent: '' };
+
+  function isObUrl(u) {
+    if (!u || typeof u !== 'string') return false;
+    return /\/yewu\d*\/|getAllInPlay|MatchBaseInfo|getMatchDetail|getMatchOdds/i.test(u);
+  }
+
+  function extractFromUrl(u) {
+    if (!u || typeof u !== 'string') return;
+    try {
+      var parsed = new URL(u, location.href);
+      var c = parsed.searchParams.get('cuid');
+      if (c && /^[A-Za-z0-9_-]{3,64}$/.test(c)) state.cuid = c;
+      if (isObUrl(parsed.href)) state.seenOb = true;
+    } catch (_) {}
+  }
+
+  function parseCheckId(val) {
+    if (!val || typeof val !== 'string' || !val.startsWith('pc-')) return '';
+    var parts = val.split('-');
+    if (parts.length >= 4 && /^[A-Za-z0-9_]{3,64}$/.test(parts[2])) return parts[2];
+    return '';
+  }
+
+  function inspectHeader(ctx, k, v) {
+    if (!k || v == null) return;
+    var lk = String(k).toLowerCase();
+    var val = String(v).trim();
+    if (!val) return;
+    if (lk === 'requestid' && val.length >= 12) {
+      ctx.reqId = val;
+    } else if (lk === 'checkid') {
+      var cid = parseCheckId(val);
+      if (cid) {
+        ctx.cuid = cid;
+        ctx.isOb = true;
+        state.cuid = cid;
+        state.seenOb = true;
+      }
+    } else if (lk === 'request-code' && /panda/i.test(val)) {
+      ctx.isOb = true;
+      state.seenOb = true;
+    }
+  }
+
+  function isAuthRejectedText(txt) {
+    if (!txt || typeof txt !== 'string') return false;
+    return /"code"\s*:\s*"?0401\d*"?/i.test(txt);
+  }
+
+  function postState() {
+    if (!state.token && !state.cuid) return;
+    var ready = !!(state.verified && state.token && state.cuid);
+    var key = state.token + '|' + state.cuid + '|' + (state.verified ? '1' : '0') + '|' + (ready ? '1' : '0');
+    if (key === state.sent) return;
+    state.sent = key;
+    try {
+      window.top.postMessage({
+        __fs_auth: true,
+        token: state.token,
+        cuid: state.cuid,
+        verified: state.verified,
+        ready: ready
+      }, '*');
+    } catch (_) {}
+  }
+
+  function handleVerified(ctx, httpStatus, bodyText) {
+    if (!ctx || !ctx.reqId) return;
+    if (!ctx.isOb && !isObUrl(ctx.url) && !state.seenOb) return;
+    if (httpStatus === 401 || httpStatus === 403 || isAuthRejectedText(bodyText)) {
+      if (state.token === ctx.reqId) {
+        state.token = '';
+        state.verified = false;
+      }
+      return;
+    }
+    if (httpStatus >= 200 && httpStatus < 300) {
+      state.token = ctx.reqId;
+      if (ctx.cuid) state.cuid = ctx.cuid;
+      state.verified = true;
+      postState();
+    }
+  }
+
+  extractFromUrl(location.href);
+
+  var origOpen = XMLHttpRequest.prototype.open;
+  var origSet = XMLHttpRequest.prototype.setRequestHeader;
+  var origSend = XMLHttpRequest.prototype.send;
+
+  XMLHttpRequest.prototype.open = function(m, u) {
+    try {
+      var urlStr = typeof u === 'string' ? u : String(u || '');
+      this.__fsCtx = { url: urlStr, reqId: '', cuid: '', isOb: isObUrl(urlStr) };
+      extractFromUrl(urlStr);
+    } catch (_) {}
+    return origOpen.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.setRequestHeader = function(k, v) {
+    try {
+      if (!this.__fsCtx) this.__fsCtx = { url: '', reqId: '', cuid: '', isOb: false };
+      inspectHeader(this.__fsCtx, k, v);
+    } catch (_) {}
+    return origSet.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function() {
+    try {
+      var xhr = this;
+      var ctx = xhr.__fsCtx;
+      if (ctx && ctx.reqId && !xhr.__fsBound) {
+        xhr.__fsBound = true;
+        xhr.addEventListener('load', function() {
+          try {
+            var txt = '';
+            if (!xhr.responseType || xhr.responseType === 'text') {
+              txt = typeof xhr.responseText === 'string' ? xhr.responseText.slice(0, 600) : '';
+            } else if (xhr.responseType === 'json' && xhr.response) {
+              txt = JSON.stringify({ code: xhr.response.code });
+            }
+            handleVerified(ctx, xhr.status, txt);
+          } catch (_) {}
+        });
+      }
+    } catch (_) {}
+    return origSend.apply(this, arguments);
+  };
+
+  if (window.fetch) {
+    var origFetch = window.fetch;
+    window.fetch = function(input, init) {
+      var urlStr = typeof input === 'string' ? input : ((input && input.url) || '');
+      var ctx = { url: urlStr, reqId: '', cuid: '', isOb: isObUrl(urlStr) };
+      try {
+        extractFromUrl(urlStr);
+        var h = (init && init.headers) || (input && input.headers);
+        if (h) {
+          if (typeof h.forEach === 'function') {
+            h.forEach(function(v, k){ inspectHeader(ctx, k, v); });
+          } else if (Array.isArray(h)) {
+            h.forEach(function(pair){ if (pair && pair.length >= 2) inspectHeader(ctx, pair[0], pair[1]); });
+          } else if (typeof h === 'object') {
+            Object.keys(h).forEach(function(k){ inspectHeader(ctx, k, h[k]); });
+          }
+        }
+      } catch (_) {}
+      var p = origFetch.apply(this, arguments);
+      if (ctx.reqId && p && typeof p.then === 'function') {
+        p.then(function(resp) {
+          try {
+            if (!resp) return;
+            var status = resp.status;
+            if (status === 401 || status === 403) {
+              handleVerified(ctx, status, '');
+              return;
+            }
+            resp.clone().text().then(function(txt) {
+              handleVerified(ctx, status, (txt || '').slice(0, 600));
+            }).catch(function() {
+              handleVerified(ctx, status, '');
+            });
+          } catch (_) {}
+        }).catch(function() {});
+      }
+      return p;
+    };
+  }
+
+  if (window === window.top) {
+    var restoreTimer = null;
+    var lastTitle = document.title || '开云体育登录';
+    window.addEventListener('message', function(e) {
+      if (!e || !e.data || !e.data.__fs_auth) return;
+      if (e.data.token) state.token = e.data.token;
+      if (e.data.cuid) state.cuid = e.data.cuid;
+      if (e.data.verified || e.data.ready) state.verified = true;
+      if (!state.token && !state.cuid) return;
+      var ready = !!(state.verified && state.token && state.cuid);
+      var payload = JSON.stringify({ token: state.token, cuid: state.cuid, ready: ready });
+      if (document.title && !document.title.startsWith('__FS_AUTH__:')) {
+        lastTitle = document.title;
+      }
+      document.title = '__FS_AUTH__:' + payload;
+      clearTimeout(restoreTimer);
+      restoreTimer = setTimeout(function() {
+        if (document.title.startsWith('__FS_AUTH__:')) {
+          document.title = ready ? '✓ 已同步开云体育会话 · 正在返回盘口' : lastTitle;
+        }
+      }, 260);
+    });
+  }
+  } catch (_) {}
+})();
+"#;
+
+#[tauri::command]
+async fn open_login_window(
+    app: tauri::AppHandle,
+    url: String,
+    ignore_token: Option<String>,
+) -> Result<String, String> {
+    let raw = url.trim();
+    let target = if raw.is_empty() { DEFAULT_LOGIN_URL } else { raw };
+    let parsed: tauri::Url = target.parse().map_err(|_| "登录网址格式无效")?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("仅支持 http / https 网址".into());
+    }
+
+    if let Some(existing) = app.get_webview_window("login") {
+        let _ = existing.unminimize();
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        return Ok("已切换到登录窗口".into());
+    }
+
+    let handle = app.clone();
+    let closed = Arc::new(AtomicBool::new(false));
+    let ignore_tok = ignore_token
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    WebviewWindowBuilder::new(&app, "login", WebviewUrl::External(parsed))
+        .title("赌你妈 · 开云体育登录（进入大厅自动校验并切回盘口）")
+        .inner_size(1280.0, 820.0)
+        .user_agent(UA)
+        .initialization_script_for_all_frames(AUTH_OBSERVER_JS)
+        .on_document_title_changed(move |win, title| {
+            if let Some(json_str) = title.strip_prefix("__FS_AUTH__:") {
+                if let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(json_str) {
+                    let token = obj
+                        .get("token")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    let cuid = obj
+                        .get("cuid")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    let ready = obj
+                        .get("ready")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if ready && !token.is_empty() && !cuid.is_empty() {
+                        if ignore_tok.as_deref() == Some(token.as_str()) {
+                            return;
+                        }
+                        merge_auth_into_config(&token, &cuid);
+                        let _ = handle.emit(
+                            "auth-synced",
+                            json!({ "token": token, "cuid": cuid }),
+                        );
+                        if !closed.swap(true, Ordering::SeqCst) {
+                            let _ = win.close();
+                            if let Some(main_win) = handle.get_webview_window("main") {
+                                let _ = main_win.unminimize();
+                                let _ = main_win.set_focus();
+                            }
+                        }
+                    } else if !cuid.is_empty() && token.is_empty() {
+                        merge_auth_into_config("", &cuid);
+                        let _ = handle.emit("auth-synced", json!({ "token": "", "cuid": cuid }));
+                    }
+                }
+            }
+        })
+        .build()
+        .map_err(|e| format!("无法打开登录窗口：{}", e))?;
+
+    Ok("已打开登录窗口".into())
+}
+
+#[tauri::command]
+async fn close_login_window(app: tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("login") {
+        let _ = win.close();
+    }
+}
+
+// ---------------------------------------------------------------- 内嵌小游戏（足一把）
+
+fn parse_game_url(url: Option<String>) -> Result<tauri::Url, String> {
+    let raw = url.unwrap_or_default();
+    let target = if raw.trim().is_empty() {
+        GAME_URL
+    } else {
+        raw.trim()
+    };
+    let parsed: tauri::Url = target.parse().map_err(|_| "小游戏网址格式无效")?;
+    let host = parsed.host_str().unwrap_or("");
+    let allowed = matches!(
+        host,
+        "zuyiba.pages.dev"
+            | "zuyiba.net"
+            | "www.zuyiba.net"
+            | "playerclubs.pages.dev"
+            | "career-sim.pages.dev"
+    );
+    if parsed.scheme() != "https" || !allowed {
+        return Err("仅允许加载足一把及官方姊妹小游戏地址".into());
+    }
+    Ok(parsed)
+}
+
+fn force_hide_game_webview(app: &tauri::AppHandle) {
+    if let Some(wv) = app.get_webview("zuyiba") {
+        let _ = wv.set_bounds(Rect {
+            position: LogicalPosition::new(-20000.0, -20000.0).into(),
+            size: LogicalSize::new(1.0, 1.0).into(),
+        });
+        let _ = wv.hide();
+    }
+    if let Some(main_wv) = app.get_webview("main") {
+        let _ = main_wv.set_focus();
+    }
+}
+
+#[tauri::command]
+async fn show_game_view(
+    app: tauri::AppHandle,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    url: Option<String>,
+    navigate: Option<bool>,
+) -> Result<String, String> {
+    let w = width.max(200.0);
+    let h = height.max(200.0);
+    let px = x.max(0.0);
+    let py = y.max(0.0);
+    let parsed = parse_game_url(url)?;
+
+    GAME_WANT_VISIBLE.store(true, Ordering::SeqCst);
+
+    if let Some(wv) = app.get_webview("zuyiba") {
+        if !GAME_WANT_VISIBLE.load(Ordering::SeqCst) {
+            force_hide_game_webview(&app);
+            return Ok("aborted".into());
+        }
+        let _ = wv.set_bounds(Rect {
+            position: LogicalPosition::new(px, py).into(),
+            size: LogicalSize::new(w, h).into(),
+        });
+        if navigate.unwrap_or(false) {
+            let _ = wv.navigate(parsed);
+        }
+        wv.show().map_err(|e| format!("显示小游戏视图失败：{}", e))?;
+        return Ok("shown".into());
+    }
+
+    let window = app.get_window("main").ok_or("未找到主窗口")?;
+    let builder = WebviewBuilder::new("zuyiba", WebviewUrl::External(parsed))
+        .user_agent(UA)
+        .initialization_script(GAME_INIT_JS);
+    window
+        .add_child(builder, LogicalPosition::new(px, py), LogicalSize::new(w, h))
+        .map_err(|e| format!("创建内嵌小游戏失败：{}", e))?;
+
+    // 如果创建过程中用户已经切换走了，立即强制隐藏避免盖在顶层
+    if !GAME_WANT_VISIBLE.load(Ordering::SeqCst) {
+        force_hide_game_webview(&app);
+        return Ok("aborted".into());
+    }
+    Ok("created".into())
+}
+
+#[tauri::command]
+async fn hide_game_view(app: tauri::AppHandle) {
+    GAME_WANT_VISIBLE.store(false, Ordering::SeqCst);
+    force_hide_game_webview(&app);
+}
+
+#[tauri::command]
+async fn close_game_view(app: tauri::AppHandle) {
+    GAME_WANT_VISIBLE.store(false, Ordering::SeqCst);
+    if let Some(wv) = app.get_webview("zuyiba") {
+        let _ = wv.hide();
+        let _ = wv.close();
+    }
+    if let Some(main_wv) = app.get_webview("main") {
+        let _ = main_wv.set_focus();
+    }
+}
+
+#[tauri::command]
+async fn reload_game_view(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(wv) = app.get_webview("zuyiba") {
+        wv.reload().map_err(|e| format!("刷新小游戏失败：{}", e))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn open_game_window(app: tauri::AppHandle, url: Option<String>) -> Result<String, String> {
+    let parsed = parse_game_url(url)?;
+    if let Some(existing) = app.get_webview_window("zuyiba_win") {
+        let _ = existing.unminimize();
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        return Ok("已切换到足一把独立窗口".into());
+    }
+    WebviewWindowBuilder::new(&app, "zuyiba_win", WebviewUrl::External(parsed))
+        .title("足一把 · 足球猜球员小游戏")
+        .inner_size(1160.0, 820.0)
+        .user_agent(UA)
+        .initialization_script(GAME_INIT_JS)
+        .build()
+        .map_err(|e| format!("无法打开独立游戏窗口：{}", e))?;
+    Ok("已打开独立窗口".into())
+}
+
+// ---------------------------------------------------------------- 请求构造
+
+fn now_ms() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis()
+}
+
+fn build_url(kind: u8, mid: &str, cuid: &str, t: u128) -> Result<String, String> {
+    let needs_mid = kind >= 3;
+    if needs_mid
+        && (mid.is_empty() || mid.len() > 20 || !mid.bytes().all(|c| c.is_ascii_digit()))
+    {
+        return Err("请填写数字赛事编号".into());
+    }
+    Ok(match kind {
+        0 => format!("{HOST}getAllInPlayMatchListPB?t={t}"),
+        1 => format!("{HOST}getMatchBaseInfoByOddsPB?cuid={cuid}&t={t}"),
+        2 => format!("{HOST}structureMatchBaseInfoByMidsPB?cuid={cuid}&t={t}"),
+        3 => format!("{HOST}matchDetail/getMatchDetailPB?mid={mid}&cuid={cuid}&t={t}"),
+        4 => format!(
+            "{HOST}matchDetail/getMatchOddsInfo1PB?mcid=0&mid={mid}&cuid={cuid}&newUser=0&isMr=&t={t}"
+        ),
+        _ => return Err("未知类型".into()),
+    })
+}
+
+/// 解析用户自定义请求头：不再做白名单过滤，任何名称都会透传。
+/// 仅做协议层面的安全校验（防止换行注入、非法字符）。
+fn parse_headers(text: &str) -> Result<Vec<(String, String)>, String> {
+    if text.len() > 16384 {
+        return Err("请求头过长（上限 16 KB）".into());
+    }
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let line = line.trim_end_matches('\r');
+        if line.trim().is_empty() || line.trim_start().starts_with('#') {
+            continue;
+        }
+        let err = || format!("第 {} 行无效，应为「名称: 值」", index + 1);
+        let (key, value) = line.split_once(':').ok_or_else(err)?;
+        let key = key.trim();
+        let value = value.trim();
+        let token_ok = !key.is_empty()
+            && key
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&c));
+        if !token_ok || value.chars().any(|c| c.is_control()) {
+            return Err(err());
+        }
+        out.retain(|(k, _)| !k.eq_ignore_ascii_case(key));
+        out.push((key.to_string(), value.to_string()));
+    }
+    Ok(out)
+}
+
+fn set_header(list: &mut Vec<(String, String)>, key: &str, value: String) {
+    list.retain(|(k, _)| !k.eq_ignore_ascii_case(key));
+    list.push((key.to_string(), value));
+}
+
+fn has_header(list: &[(String, String)], key: &str) -> bool {
+    list.iter().any(|(k, _)| k.eq_ignore_ascii_case(key))
+}
+
+/// 组装最终请求头：默认头 → 用户头覆盖 → 鉴权头（requestId/checkId）。
+fn build_headers(
+    token: &str,
+    cuid: &str,
+    t: u128,
+    custom: &str,
+) -> Result<Vec<(String, String)>, String> {
+    let mut list: Vec<(String, String)> = vec![
+        ("Accept".into(), "application/json, text/plain, */*".into()),
+        ("Origin".into(), SITE.into()),
+        ("Referer".into(), format!("{SITE}/")),
+        ("lang".into(), "zh".into()),
+        ("request-code".into(), r#"{"panda-bss-source":"2"}"#.into()),
+        ("User-Agent".into(), UA.into()),
+    ];
+    for (k, v) in parse_headers(custom)? {
+        set_header(&mut list, &k, v);
+    }
+    if !token.is_empty() {
+        set_header(&mut list, "requestId", token.to_string());
+    } else if !has_header(&list, "requestId") {
+        return Err("请先登录或填写 Token (requestId)".into());
+    }
+    let check = format!("pc-{}-{}-{}", uuid::Uuid::new_v4().simple(), cuid, t);
+    set_header(&mut list, "checkId", check);
+    Ok(list)
+}
+
+// ---------------------------------------------------------------- 解压管道
+
+/// Base64 → Gzip → UTF-8 → JSON
+fn unpack_data(data: &str) -> Result<(Value, usize), String> {
+    let cleaned: String = data.chars().filter(|c| !c.is_whitespace()).collect();
+    let raw = STANDARD
+        .decode(cleaned.as_bytes())
+        .map_err(|_| "Base64 解码失败，data 可能不完整")?;
+    if raw.len() < 3 || raw[0] != 0x1f || raw[1] != 0x8b {
+        return Err("Base64 解码后未找到 Gzip 文件头".into());
+    }
+    let mut text = String::new();
+    GzDecoder::new(&raw[..])
+        .take(MAX_PLAIN + 1)
+        .read_to_string(&mut text)
+        .map_err(|_| "Gzip 解压失败或结果不是 UTF-8")?;
+    if text.len() as u64 > MAX_PLAIN {
+        return Err("解压内容超过 16 MiB".into());
+    }
+    let value = serde_json::from_str(&text).map_err(|_| "解压成功，但内容不是有效 JSON")?;
+    Ok((value, text.len()))
+}
+
+fn handle_envelope(body: Value, reply: &mut Value) {
+    let code = body.get("code").map(|c| match c {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    });
+    let Some(code) = code else {
+        reply["decoded"] = json!("普通 JSON");
+        reply["data"] = body;
+        return;
+    };
+    reply["biz"] = json!({
+        "code": code,
+        "msg": body.get("msg").cloned().unwrap_or(Value::Null),
+        "ts": body.get("ts").cloned().unwrap_or(Value::Null),
+    });
+    if code != "0000000" {
+        reply["error"] = json!(format!(
+            "业务错误码 {}{}",
+            code,
+            match code.as_str() {
+                "0401013" => " · 鉴权失败，请重新登录或检查 Token / cuid",
+                _ => "",
+            }
+        ));
+        reply["data"] = body;
+        return;
+    }
+    match body.get("data") {
+        Some(Value::String(s)) => {
+            let s = s.trim();
+            if s.starts_with('{') || s.starts_with('[') {
+                match serde_json::from_str::<Value>(s) {
+                    Ok(v) => {
+                        reply["decoded"] = json!("JSON 字符串");
+                        reply["data"] = v;
+                    }
+                    Err(_) => reply["error"] = json!("data 不是完整 JSON"),
+                }
+            } else {
+                match unpack_data(s) {
+                    Ok((v, n)) => {
+                        reply["decoded"] = json!(format!(
+                            "Base64 → Gzip → JSON · 压缩 {} B → 明文 {} B",
+                            s.len(),
+                            n
+                        ));
+                        reply["data"] = v;
+                    }
+                    Err(e) => {
+                        reply["error"] = json!(e);
+                        reply["data"] = body.clone();
+                    }
+                }
+            }
+        }
+        Some(Value::Null) | None => reply["error"] = json!("成功响应缺少 data"),
+        Some(v) => {
+            reply["decoded"] = json!("明文 data");
+            reply["data"] = v.clone();
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 发起市场数据请求
+
+fn curl_exe() -> Result<PathBuf, String> {
+    Ok(
+        PathBuf::from(std::env::var_os("SystemRoot").ok_or("无法定位系统目录")?)
+            .join("System32/curl.exe"),
+    )
+}
+
+fn get(
+    kind: u8,
+    mid: String,
+    token: String,
+    cuid: String,
+    headers: String,
+    list_type: Option<u8>,
+    euid: Option<String>,
+) -> Result<Value, String> {
+    let token = token.trim().to_string();
+    let cuid = cuid.trim().to_string();
+    if cuid.is_empty() {
+        return Err("请先登录或填写用户 ID (cuid)".into());
+    }
+    if cuid.len() > 64
+        || !cuid
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+    {
+        return Err("cuid 只能包含字母、数字、- 和 _".into());
+    }
+    if token.chars().any(|c| c.is_control()) {
+        return Err("Token 含有非法字符".into());
+    }
+    let mid = mid.trim().to_string();
+    let t = now_ms();
+    let url = build_url(kind, &mid, &cuid, t)?;
+    let mut list = build_headers(&token, &cuid, t, &headers)?;
+
+    // 赛事列表接口 (kind == 0) 支持多球种 euid（足球20203/篮球20204/网球20206/乒乓20209/电足190/电篮191/冰球20211/棒球20212/排球20210/斯诺克20207/NFL20213）
+    // 及滚球(1) / 今日(3) / 早盘未开赛(4) / 综合全池(100)
+    let post_body: Option<Vec<u8>> = if kind == 0 {
+        let mtype = match list_type.unwrap_or(1) {
+            1 | 3 | 4 | 100 => list_type.unwrap_or(1),
+            _ => 1,
+        };
+        let sport_euid = euid
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && s.len() <= 10 && s.bytes().all(|b| b.is_ascii_digit()))
+            .unwrap_or("20203");
+        set_header(&mut list, "Content-Type", "application/json".into());
+        Some(
+            serde_json::to_vec(&json!({
+                "cuid": cuid,
+                "euid": sport_euid,
+                "type": mtype,
+                "sort": 1
+            }))
+            .map_err(|_| "构造请求正文失败")?,
+        )
+    } else {
+        None
+    };
+
+    let mut header_file = String::new();
+    for (k, v) in &list {
+        header_file.push_str(&format!("{}: {}\r\n", k, v));
+    }
+
+    let tmp_hdr = std::env::temp_dir().join(format!("fs_hdr_{}.hdr", uuid::Uuid::new_v4().simple()));
+    std::fs::write(&tmp_hdr, header_file.as_bytes()).map_err(|_| "写入临时请求头失败")?;
+    let _hdr_guard = TempFile(tmp_hdr.clone());
+    let hdr_arg = format!("@{}", tmp_hdr.display());
+
+    let mut cmd = Command::new(curl_exe()?);
+    cmd.creation_flags(0x08000000).args([
+        "-q",
+        "-sS",
+        "-4",
+        "--ssl-no-revoke",
+        "--tcp-nodelay",
+        "--compressed",
+        "-H",
+        &hdr_arg,
+    ]);
+    if post_body.is_some() {
+        cmd.args(["-X", "POST", "--data-binary", "@-"]);
+    }
+    let mut child = cmd
+        .args([
+            "--connect-timeout",
+            "6",
+            "--max-time",
+            "18",
+            "--max-filesize",
+            "16777216",
+            "-w",
+            "\n%{http_code}",
+            &url,
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|_| "未能启动系统 curl")?;
+    if let (Some(mut stdin), Some(body_bytes)) = (child.stdin.take(), post_body) {
+        stdin
+            .write_all(&body_bytes)
+            .map_err(|_| "写入请求正文失败")?;
+    }
+    let o = child.wait_with_output().map_err(|_| "curl 执行失败")?;
+    if !o.status.success() {
+        return Err(match o.status.code() {
+            Some(6) => "域名解析失败",
+            Some(7) => "连接失败",
+            Some(28) => "连接超时",
+            Some(60) | Some(35) => "TLS 验证失败",
+            Some(63) => "响应超过 16 MB",
+            _ => "传输失败",
+        }
+        .into());
+    }
+    let p = o
+        .stdout
+        .iter()
+        .rposition(|b| *b == b'\n')
+        .ok_or("没有 HTTP 状态")?;
+    let (body, status) = (&o.stdout[..p], &o.stdout[p + 1..]);
+    let code = String::from_utf8_lossy(status).trim().to_string();
+    let shown: Vec<Value> = list
+        .iter()
+        .map(|(k, v)| {
+            let c: Vec<char> = v.chars().collect();
+            let masked = if k.eq_ignore_ascii_case("requestId") && c.len() > 10 {
+                format!(
+                    "{}…{}",
+                    c[..6].iter().collect::<String>(),
+                    c[c.len() - 4..].iter().collect::<String>()
+                )
+            } else {
+                v.clone()
+            };
+            json!(format!("{}: {}", k, masked))
+        })
+        .collect();
+    let mut reply = json!({"code": code, "bytes": body.len(), "url": url, "headers": shown});
+    if code.starts_with('2') {
+        match serde_json::from_slice::<Value>(body) {
+            Ok(data) => {
+                reply["format"] = json!("JSON");
+                handle_envelope(data, &mut reply);
+            }
+            Err(_) => {
+                reply["format"] = json!(if body.is_empty() {
+                    "空响应"
+                } else if body.starts_with(b"<") {
+                    "网页内容"
+                } else {
+                    "非 JSON，格式待核实"
+                })
+            }
+        }
+    }
+    Ok(reply)
+}
+
+#[tauri::command]
+async fn fetch_market(
+    kind: u8,
+    mid: String,
+    token: String,
+    cuid: String,
+    headers: String,
+    list_type: Option<u8>,
+    euid: Option<String>,
+) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || get(kind, mid, token, cuid, headers, list_type, euid))
+        .await
+        .map_err(|_| "请求任务失败")?
+}
+
+// ---------------------------------------------------------------- 内置 AI 盘口分析
+
+struct TempFile(PathBuf);
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn run_ai_request(
+    ai_url: String,
+    ai_key: String,
+    ai_model: String,
+    messages: Value,
+) -> Result<Value, String> {
+    let url = ai_url.trim();
+    if url.is_empty() || (!url.starts_with("http://") && !url.starts_with("https://")) {
+        return Err("请先在 AI 设置中填写有效的接口地址（http/https）".into());
+    }
+    let model = ai_model.trim();
+    if model.is_empty() {
+        return Err("请先填写模型名称（如 deepseek-chat / gpt-4o-mini）".into());
+    }
+    let key = ai_key.trim();
+    let is_reasoner = model.to_lowercase().contains("reasoner")
+        || model.starts_with("o1")
+        || model.starts_with("o3");
+    let payload = if is_reasoner {
+        json!({
+            "model": model,
+            "messages": messages
+        })
+    } else {
+        json!({
+            "model": model,
+            "messages": messages,
+            "temperature": 0.35
+        })
+    };
+    let body_bytes = serde_json::to_vec(&payload).map_err(|_| "构造 AI 请求失败")?;
+
+    let tmp_path = std::env::temp_dir().join(format!(
+        "fs_ai_{}.hdr",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let mut hdr = String::from("Content-Type: application/json\r\nAccept: application/json\r\n");
+    if !key.is_empty() {
+        if key.chars().any(|c| c.is_control()) {
+            return Err("AI Key 包含非法字符".into());
+        }
+        hdr.push_str(&format!("Authorization: Bearer {}\r\n", key));
+    }
+    std::fs::write(&tmp_path, hdr.as_bytes()).map_err(|_| "写入临时请求头失败")?;
+    let _guard = TempFile(tmp_path.clone());
+
+    let hdr_arg = format!("@{}", tmp_path.display());
+    let mut child = Command::new(curl_exe()?)
+        .creation_flags(0x08000000)
+        .args([
+            "-q",
+            "-sS",
+            "-4",
+            "--ssl-no-revoke",
+            "--compressed",
+            "-X",
+            "POST",
+            "-H",
+            &hdr_arg,
+            "--data-binary",
+            "@-",
+            "--connect-timeout",
+            "10",
+            "--max-time",
+            "150",
+            "-w",
+            "\n%{http_code}",
+            url,
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|_| "未能启动系统 curl")?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(&body_bytes)
+            .map_err(|_| "写入 AI 请求正文失败")?;
+    }
+    let o = child.wait_with_output().map_err(|_| "AI 请求执行失败")?;
+    if !o.status.success() {
+        return Err(match o.status.code() {
+            Some(6) => "AI 接口域名解析失败",
+            Some(7) => "无法连接到 AI 接口（如用本地 Ollama 请确认已启动）",
+            Some(28) => "AI 响应超时（150秒）",
+            Some(60) | Some(35) => "AI 接口 TLS 验证失败",
+            _ => "AI 网络传输失败",
+        }
+        .into());
+    }
+    let p = o
+        .stdout
+        .iter()
+        .rposition(|b| *b == b'\n')
+        .ok_or("AI 响应缺少 HTTP 状态")?;
+    let (body, status) = (&o.stdout[..p], &o.stdout[p + 1..]);
+    let code = String::from_utf8_lossy(status).trim().to_string();
+    let parsed: Value = serde_json::from_slice(body).unwrap_or_else(|_| {
+        json!({ "raw": String::from_utf8_lossy(body).chars().take(400).collect::<String>() })
+    });
+
+    if !code.starts_with('2') {
+        let msg = parsed
+            .pointer("/error/message")
+            .and_then(|v| v.as_str())
+            .or_else(|| parsed.get("message").and_then(|v| v.as_str()))
+            .or_else(|| parsed.get("raw").and_then(|v| v.as_str()))
+            .unwrap_or("接口返回错误");
+        return Err(format!("AI 接口 HTTP {}：{}", code, msg));
+    }
+
+    let content = parsed
+        .pointer("/choices/0/message/content")
+        .and_then(|v| v.as_str())
+        .or_else(|| parsed.pointer("/message/content").and_then(|v| v.as_str()))
+        .ok_or("AI 响应格式无法识别（缺少 choices[0].message.content）")?;
+    let reasoning = parsed
+        .pointer("/choices/0/message/reasoning_content")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+
+    Ok(json!({
+        "content": content,
+        "reasoning": reasoning,
+        "model": parsed.get("model").cloned().unwrap_or_else(|| json!(model)),
+        "usage": parsed.get("usage").cloned().unwrap_or(Value::Null),
+    }))
+}
+
+#[tauri::command]
+async fn ai_analyze(
+    ai_url: String,
+    ai_key: String,
+    ai_model: String,
+    messages: Value,
+) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || run_ai_request(ai_url, ai_key, ai_model, messages))
+        .await
+        .map_err(|_| "AI 任务执行失败")?
+}
+
+// ---------------------------------------------------------------- 懂球帝公开数据接口
+
+fn percent_encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() * 3);
+    for b in s.as_bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(*b as char);
+            }
+            _ => out.push_str(&format!("%{:02X}", b)),
+        }
+    }
+    out
+}
+
+static HTTP_CACHE: OnceLock<Mutex<HashMap<String, (Instant, String)>>> = OnceLock::new();
+
+fn http_cache() -> &'static Mutex<HashMap<String, (Instant, String)>> {
+    HTTP_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn beijing_today_iso() -> String {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+        + 8 * 3600;
+    let z = (secs / 86400) as i64 + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = (z - era * 146097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{:04}-{:02}-{:02}", y, m, d)
+}
+
+static CUTOUT_INFLIGHT: AtomicUsize = AtomicUsize::new(0);
+static TSDB_GATE: OnceLock<Mutex<(Option<Instant>, Option<Instant>)>> = OnceLock::new();
+static TEAM_STAR_CACHE: OnceLock<Mutex<HashMap<String, (Instant, Value)>>> = OnceLock::new();
+
+fn tsdb_gate() -> &'static Mutex<(Option<Instant>, Option<Instant>)> {
+    TSDB_GATE.get_or_init(|| Mutex::new((None, None)))
+}
+
+fn team_star_cache() -> &'static Mutex<HashMap<String, (Instant, Value)>> {
+    TEAM_STAR_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn parse_wan_value(s: &str) -> f64 {
+    let t = s.trim();
+    if t.is_empty() {
+        return 0.0;
+    }
+    let num_part: String = t
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    let v: f64 = num_part.parse().unwrap_or(0.0);
+    if t.contains('亿') {
+        v * 10000.0
+    } else if t.contains('万') {
+        v
+    } else {
+        v
+    }
+}
+
+fn normalize_player_ascii(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 4);
+    for c in raw.trim().chars() {
+        match c {
+            'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' | 'ă' | 'ą' => out.push('a'),
+            'Á' | 'À' | 'Â' | 'Ä' | 'Ã' | 'Å' | 'Ă' | 'Ą' => out.push('A'),
+            'æ' => out.push_str("ae"),
+            'Æ' => out.push_str("AE"),
+            'é' | 'è' | 'ê' | 'ë' | 'ě' | 'ę' => out.push('e'),
+            'É' | 'È' | 'Ê' | 'Ë' | 'Ě' | 'Ę' => out.push('E'),
+            'í' | 'ì' | 'î' | 'ï' | 'ı' => out.push('i'),
+            'Í' | 'Ì' | 'Î' | 'Ï' | 'İ' => out.push('I'),
+            'ó' | 'ò' | 'ô' | 'ö' | 'õ' | 'ø' | 'ő' => out.push('o'),
+            'Ó' | 'Ò' | 'Ô' | 'Ö' | 'Õ' | 'Ø' | 'Ő' => out.push('O'),
+            'ú' | 'ù' | 'û' | 'ü' | 'ů' | 'ű' => out.push('u'),
+            'Ú' | 'Ù' | 'Û' | 'Ü' | 'Ů' | 'Ű' => out.push('U'),
+            'ñ' | 'ń' | 'ň' => out.push('n'),
+            'Ñ' | 'Ń' | 'Ň' => out.push('N'),
+            'ç' | 'ć' | 'č' => out.push('c'),
+            'Ç' | 'Ć' | 'Č' => out.push('C'),
+            'š' | 'ş' | 'ș' | 'ś' => out.push('s'),
+            'Š' | 'Ş' | 'Ș' | 'Ś' => out.push('S'),
+            'ß' => out.push_str("ss"),
+            'ž' | 'ź' | 'ż' => out.push('z'),
+            'Ž' | 'Ź' | 'Ż' => out.push('Z'),
+            'ł' => out.push('l'),
+            'Ł' => out.push('L'),
+            'đ' | 'ð' | 'ď' => out.push('d'),
+            'Đ' | 'Ð' | 'Ď' => out.push('D'),
+            'ř' => out.push('r'),
+            'Ř' => out.push('R'),
+            'ğ' => out.push('g'),
+            'Ğ' => out.push('G'),
+            'ť' | 'ț' => out.push('t'),
+            'Ť' | 'Ț' => out.push('T'),
+            'ý' | 'ÿ' => out.push('y'),
+            'Ý' => out.push('Y'),
+            _ => out.push(c),
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn detect_img_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.len() < 12 {
+        return None;
+    }
+    if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        Some("image/png")
+    } else if bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else {
+        None
+    }
+}
+
+fn score_tsdb_candidate(p: &Value, query_norm: &str) -> i32 {
+    let sport = p.get("strSport").and_then(|s| s.as_str()).unwrap_or("");
+    if sport != "Soccer" {
+        return -1000;
+    }
+    let has_cut = p
+        .get("strCutout")
+        .and_then(|s| s.as_str())
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false);
+    let has_ren = p
+        .get("strRender")
+        .and_then(|s| s.as_str())
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false);
+    let mut score = if has_cut {
+        120
+    } else if has_ren {
+        80
+    } else {
+        0
+    };
+    let pname = normalize_player_ascii(p.get("strPlayer").and_then(|s| s.as_str()).unwrap_or(""))
+        .to_lowercase();
+    let q = query_norm.to_lowercase();
+    if pname.is_empty() || q.is_empty() {
+        return score - 500;
+    }
+    if pname == q {
+        score += 200;
+    } else {
+        let p_toks: Vec<&str> = pname.split_whitespace().collect();
+        let q_toks: Vec<&str> = q.split_whitespace().collect();
+        if q_toks.len() == 1 {
+            // Single-name mononym (e.g. "Pedri", "Rodri", "Gavi"): require whole-token equality so "Pedri" never matches "Pedrinho"
+            if p_toks.iter().any(|t| *t == q_toks[0]) {
+                score += 140;
+            } else {
+                return -500;
+            }
+        } else {
+            let shared = q_toks
+                .iter()
+                .filter(|qt| p_toks.iter().any(|pt| pt == *qt))
+                .count();
+            if shared == q_toks.len() {
+                score += 170;
+            } else if shared >= 2 {
+                score += 120;
+            } else if shared == 1 {
+                // At least last name matches exactly
+                let last_match = q_toks.last() == p_toks.last();
+                if last_match {
+                    score += 75;
+                } else {
+                    score -= 60;
+                }
+            } else {
+                return -500;
+            }
+        }
+    }
+    score
+}
+
+struct InflightGuard;
+impl Drop for InflightGuard {
+    fn drop(&mut self) {
+        CUTOUT_INFLIGHT.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+fn dqd_fetch_bytes_once(url: &str, connect_secs: &str, max_secs: &str) -> Result<(Vec<u8>, u16), String> {
+    let o = Command::new(curl_exe()?)
+        .creation_flags(0x08000000)
+        .args([
+            "-q",
+            "-sS",
+            "-4",
+            "--ssl-no-revoke",
+            "--tcp-nodelay",
+            "--compressed",
+            "-L",
+            "-A",
+            UA,
+            "-e",
+            "https://www.dongqiudi.com/",
+            "--connect-timeout",
+            connect_secs,
+            "--max-time",
+            max_secs,
+            "--max-filesize",
+            "8388608",
+            "-w",
+            "\n%{http_code}",
+            url,
+        ])
+        .output()
+        .map_err(|_| "未能启动系统 curl")?;
+    if !o.status.success() {
+        return Err("懂球帝接口连接失败或超时".into());
+    }
+    let p = o
+        .stdout
+        .iter()
+        .rposition(|b| *b == b'\n')
+        .ok_or("缺少 HTTP 状态")?;
+    let (body, status) = (&o.stdout[..p], &o.stdout[p + 1..]);
+    let code_str = String::from_utf8_lossy(status).trim().to_string();
+    let code: u16 = code_str.parse().unwrap_or(0);
+    Ok((body.to_vec(), code))
+}
+
+fn dqd_fetch_bytes_timeout(url: &str, connect_secs: &str, max_secs: &str) -> Result<Vec<u8>, String> {
+    let mut last_err = String::new();
+    for attempt in 0..2 {
+        match dqd_fetch_bytes_once(url, connect_secs, max_secs) {
+            Ok((bytes, code)) if (200..300).contains(&code) => return Ok(bytes),
+            Ok((_, code)) => {
+                last_err = format!("懂球帝返回 HTTP {}", code);
+                // Only retry on 5xx / 429 transient errors
+                if code < 500 && code != 429 {
+                    return Err(last_err);
+                }
+            }
+            Err(e) => {
+                last_err = e;
+            }
+        }
+        if attempt == 0 {
+            std::thread::sleep(Duration::from_millis(240));
+        }
+    }
+    Err(last_err)
+}
+
+fn dqd_fetch_raw_timeout(url: &str, connect_secs: &str, max_secs: &str) -> Result<String, String> {
+    let bytes = dqd_fetch_bytes_timeout(url, connect_secs, max_secs)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn cutout_cache_dir() -> Option<PathBuf> {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())))?;
+    let dir = base.join("com.footballstudio.desktop").join("cutouts");
+    let _ = std::fs::create_dir_all(&dir);
+    Some(dir)
+}
+
+fn cutout_cache_path(pid: &str) -> Option<PathBuf> {
+    Some(cutout_cache_dir()?.join(format!("{}_hd.png", pid)))
+}
+
+fn dqd_fetch_raw(url: &str) -> Result<String, String> {
+    dqd_fetch_raw_timeout(url, "4", "10")
+}
+
+fn dqd_fetch_cached(url: &str, ttl_secs: u64) -> Result<String, String> {
+    if ttl_secs > 0 {
+        if let Ok(guard) = http_cache().lock() {
+            if let Some((ts, body)) = guard.get(url) {
+                if ts.elapsed() < Duration::from_secs(ttl_secs) {
+                    return Ok(body.clone());
+                }
+            }
+        }
+    }
+    let body = dqd_fetch_raw(url)?;
+    if ttl_secs > 0 {
+        if let Ok(mut guard) = http_cache().lock() {
+            if guard.len() >= 160 {
+                guard.retain(|_, (ts, _)| ts.elapsed() < Duration::from_secs(600));
+                if guard.len() >= 160 {
+                    guard.clear();
+                }
+            }
+            guard.insert(url.to_string(), (Instant::now(), body.clone()));
+        }
+    }
+    Ok(body)
+}
+
+#[tauri::command]
+async fn dqd_search(keyword: String) -> Result<Value, String> {
+    let kw = keyword.trim().to_string();
+    if kw.is_empty() || kw.len() > 80 {
+        return Err("请输入 1-80 字符的搜索关键词".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let url = format!(
+            "https://api.dongqiudi.com/search?keywords={}&type=all",
+            percent_encode(&kw)
+        );
+        let text = dqd_fetch_raw(&url)?;
+        serde_json::from_str::<Value>(&text).map_err(|_| "懂球帝搜索返回非 JSON".into())
+    })
+    .await
+    .map_err(|_| "搜索任务失败")?
+}
+
+#[tauri::command]
+async fn dqd_matches(date: String) -> Result<Value, String> {
+    let d = date.trim().to_string();
+    if !d.is_empty()
+        && (d.len() != 10 || !d.bytes().all(|c| c.is_ascii_digit() || c == b'-'))
+    {
+        return Err("日期格式应为 YYYY-MM-DD".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let url = if d.is_empty() {
+            "https://api.dongqiudi.com/data/tab/new/important?init=1".to_string()
+        } else {
+            format!(
+                "https://api.dongqiudi.com/data/tab/new/important?start={}%2000:00:00&init=1",
+                d
+            )
+        };
+        let text = dqd_fetch_cached(&url, 45)?;
+        serde_json::from_str::<Value>(&text).map_err(|_| "懂球帝赛程返回非 JSON".into())
+    })
+    .await
+    .map_err(|_| "赛程任务失败")?
+}
+
+#[tauri::command]
+async fn dqd_detail(kind: String, id: String) -> Result<Value, String> {
+    let id = id.trim().to_string();
+    if id.is_empty() || id.len() > 20 || !id.bytes().all(|c| c.is_ascii_digit()) {
+        return Err("无效的懂球帝 ID".into());
+    }
+    let url = match kind.as_str() {
+        "team" => format!("https://www.dongqiudi.com/team/{}.html", id),
+        "player" => format!("https://www.dongqiudi.com/player/{}.html", id),
+        "match" => format!("https://www.dongqiudi.com/liveDetail/{}", id),
+        _ => return Err("未知的详情类型".into()),
+    };
+    let ttl = if kind == "match" { 60 } else { 600 };
+    tauri::async_runtime::spawn_blocking(move || {
+        let html = dqd_fetch_cached(&url, ttl)?;
+        Ok(json!({ "url": url, "html": html }))
+    })
+    .await
+    .map_err(|_| "详情拉取失败")?
+}
+
+#[tauri::command]
+async fn dqd_league(cid: String, tab: String) -> Result<Value, String> {
+    let cid = cid.trim().to_string();
+    if cid.is_empty() || cid.len() > 10 || !cid.bytes().all(|c| c.is_ascii_digit()) {
+        return Err("无效的联赛 ID".into());
+    }
+    let tab = match tab.as_str() {
+        "standings" | "person" | "team" | "schedule" => tab,
+        _ => "standings".to_string(),
+    };
+    let url = format!("https://www.dongqiudi.com/data?cid={}&tab={}", cid, tab);
+    tauri::async_runtime::spawn_blocking(move || {
+        let html = dqd_fetch_cached(&url, 240)?;
+        Ok(json!({ "url": url, "html": html }))
+    })
+    .await
+    .map_err(|_| "联赛数据拉取失败")?
+}
+
+#[tauri::command]
+async fn dqd_news(tab: String, next_url: Option<String>) -> Result<Value, String> {
+    let url = if let Some(u) = next_url.filter(|s| !s.trim().is_empty()) {
+        let u = u.trim().to_string();
+        if !u.starts_with("https://api.dongqiudi.com/app/tabs/web/")
+            && !u.starts_with("https://www.dongqiudi.com/api/app/tabs/web/")
+        {
+            return Err("非法的新闻分页地址".into());
+        }
+        u
+    } else {
+        let t = tab.trim().to_string();
+        if t.is_empty() || t.len() > 6 || !t.bytes().all(|c| c.is_ascii_digit()) {
+            return Err("无效的新闻频道 ID".into());
+        }
+        format!("https://api.dongqiudi.com/app/tabs/web/{}.json", t)
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = dqd_fetch_cached(&url, 180)?;
+        serde_json::from_str::<Value>(&text).map_err(|_| "懂球帝新闻返回非 JSON".into())
+    })
+    .await
+    .map_err(|_| "新闻拉取失败")?
+}
+
+#[tauri::command]
+async fn dqd_article(id: String) -> Result<Value, String> {
+    let id = id.trim().to_string();
+    if id.is_empty() || id.len() > 20 || !id.bytes().all(|c| c.is_ascii_digit()) {
+        return Err("无效的文章 ID".into());
+    }
+    let url = format!("https://www.dongqiudi.com/articles/{}.html", id);
+    tauri::async_runtime::spawn_blocking(move || {
+        let html = dqd_fetch_cached(&url, 600)?;
+        Ok(json!({ "url": url, "html": html }))
+    })
+    .await
+    .map_err(|_| "文章详情拉取失败")?
+}
+
+#[tauri::command]
+async fn dqd_team_members(id: String) -> Result<Value, String> {
+    let id = id.trim().to_string();
+    if id.is_empty() || id.len() > 20 || !id.bytes().all(|c| c.is_ascii_digit()) {
+        return Err("无效的球队 ID".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        // Primary: sport-data v1 endpoint includes per-player market value (身价), age, assists, GK saves & captain flags
+        let rich_url = format!(
+            "https://sport-data.dongqiudi.com/soccer/biz/dqd/v1/team/member/{}",
+            id
+        );
+        if let Ok(text) = dqd_fetch_cached(&rich_url, 600) {
+            if let Ok(v) = serde_json::from_str::<Value>(&text) {
+                if v.pointer("/data/list")
+                    .and_then(|x| x.as_array())
+                    .map(|a| !a.is_empty())
+                    .unwrap_or(false)
+                {
+                    return Ok(v);
+                }
+            }
+        }
+        // Fallback: legacy api v1 endpoint
+        let url = format!("https://api.dongqiudi.com/data/v1/team/members/{}", id);
+        let text = dqd_fetch_cached(&url, 600)?;
+        serde_json::from_str::<Value>(&text).map_err(|_| "球队阵容返回非 JSON".into())
+    })
+    .await
+    .map_err(|_| "球队阵容拉取失败")?
+}
+
+#[tauri::command]
+async fn dqd_team_detail(id: String) -> Result<Value, String> {
+    let id = id.trim().to_string();
+    if id.is_empty() || id.len() > 20 || !id.bytes().all(|c| c.is_ascii_digit()) {
+        return Err("无效的球队 ID".into());
+    }
+    let url = format!("https://api.dongqiudi.com/data/v1/detail/team/{}", id);
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = dqd_fetch_cached(&url, 1800)?;
+        serde_json::from_str::<Value>(&text).map_err(|_| "球队荣誉资料返回非 JSON".into())
+    })
+    .await
+    .map_err(|_| "球队荣誉资料拉取失败")?
+}
+
+#[tauri::command]
+async fn dqd_match_overview(id: String) -> Result<Value, String> {
+    let id = id.trim().to_string();
+    if id.is_empty() || id.len() > 20 || !id.bytes().all(|c| c.is_ascii_digit()) {
+        return Err("无效的比赛 ID".into());
+    }
+    let url = format!("https://api.dongqiudi.com/data/overview/match/{}", id);
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = dqd_fetch_cached(&url, 60)?;
+        serde_json::from_str::<Value>(&text).map_err(|_| "赛后数据返回非 JSON".into())
+    })
+    .await
+    .map_err(|_| "赛后数据拉取失败")?
+}
+
+#[tauri::command]
+async fn dqd_match_lineup(id: String) -> Result<Value, String> {
+    let id = id.trim().to_string();
+    if id.is_empty() || id.len() > 20 || !id.bytes().all(|c| c.is_ascii_digit()) {
+        return Err("无效的比赛 ID".into());
+    }
+    let url = format!(
+        "https://api.dongqiudi.com/soccer/biz/dqd/v1/match/lineup/{}",
+        id
+    );
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = dqd_fetch_cached(&url, 60)?;
+        serde_json::from_str::<Value>(&text).map_err(|_| "比赛阵容返回非 JSON".into())
+    })
+    .await
+    .map_err(|_| "比赛阵容拉取失败")?
+}
+
+#[tauri::command]
+async fn dqd_league_seasons(cid: String) -> Result<Value, String> {
+    let cid = cid.trim().to_string();
+    if cid.is_empty() || cid.len() > 10 || !cid.bytes().all(|c| c.is_ascii_digit()) {
+        return Err("无效的联赛 ID".into());
+    }
+    let url = format!(
+        "https://sport-data.dongqiudi.com/soccer/biz/data/seasons?competition_id={}",
+        cid
+    );
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = dqd_fetch_cached(&url, 1800)?;
+        serde_json::from_str::<Value>(&text).map_err(|_| "赛季列表返回非 JSON".into())
+    })
+    .await
+    .map_err(|_| "赛季列表拉取失败")?
+}
+
+#[tauri::command]
+async fn dqd_standing_season(season_id: String) -> Result<Value, String> {
+    let sid = season_id.trim().to_string();
+    if sid.is_empty() || sid.len() > 12 || !sid.bytes().all(|c| c.is_ascii_digit()) {
+        return Err("无效的赛季 ID".into());
+    }
+    let url = format!(
+        "https://sport-data.dongqiudi.com/soccer/biz/data/standing?season_id={}&app=dqd&platform=&version=0&lang=zh-cn",
+        sid
+    );
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = dqd_fetch_cached(&url, 300)?;
+        serde_json::from_str::<Value>(&text).map_err(|_| "赛季积分榜返回非 JSON".into())
+    })
+    .await
+    .map_err(|_| "赛季积分榜拉取失败")?
+}
+
+#[tauri::command]
+async fn dqd_standing_fast(cid: String) -> Result<Value, String> {
+    let cid = cid.trim().to_string();
+    if cid.is_empty() || cid.len() > 10 || !cid.bytes().all(|c| c.is_ascii_digit()) {
+        return Err("无效的联赛 ID".into());
+    }
+    let url = format!(
+        "https://sport-data.dongqiudi.com/soccer/biz/data/standing?competition_id={}&app=dqd&platform=&version=0&lang=zh-cn",
+        cid
+    );
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = dqd_fetch_cached(&url, 240)?;
+        serde_json::from_str::<Value>(&text).map_err(|_| "积分榜返回非 JSON".into())
+    })
+    .await
+    .map_err(|_| "积分榜拉取失败")?
+}
+
+struct CutoutOutcome {
+    data_uri: String,
+    url: String,
+    cached: bool,
+    throttled: bool,
+    rate_limited: bool,
+    retry_after_ms: u64,
+}
+
+fn resolve_player_cutout_blocking(pid: &str, name: &str, only_disk: bool) -> CutoutOutcome {
+    // 1. Instant <1ms hit from local disk PNG cache!
+    if !pid.is_empty() {
+        if let Some(path) = cutout_cache_path(pid) {
+            if let Ok(bytes) = std::fs::read(&path) {
+                if bytes.len() > 2048 {
+                    if let Some(mime) = detect_img_mime(&bytes) {
+                        let uri = format!("data:{};base64,{}", mime, STANDARD.encode(&bytes));
+                        return CutoutOutcome {
+                            data_uri: uri,
+                            url: String::new(),
+                            cached: true,
+                            throttled: false,
+                            rate_limited: false,
+                            retry_after_ms: 0,
+                        };
+                    } else {
+                        let _ = std::fs::remove_file(&path);
+                    }
+                }
+            }
+        }
+    }
+    let clean = normalize_player_ascii(name);
+    if only_disk || clean.is_empty() || clean.len() > 80 {
+        return CutoutOutcome {
+            data_uri: String::new(),
+            url: String::new(),
+            cached: false,
+            throttled: false,
+            rate_limited: false,
+            retry_after_ms: 0,
+        };
+    }
+
+    // Concurrency gate: allow up to 6 queued lookups (paced sequentially by TSDB_GATE)
+    let prev = CUTOUT_INFLIGHT.fetch_add(1, Ordering::SeqCst);
+    let _slot = InflightGuard;
+    if prev >= 6 {
+        return CutoutOutcome {
+            data_uri: String::new(),
+            url: String::new(),
+            cached: false,
+            throttled: true,
+            rate_limited: false,
+            retry_after_ms: 2200,
+        };
+    }
+
+    // Build smart query candidates: full name -> "First Last" -> "First Second"
+    let mut queries = vec![clean.clone()];
+    let words: Vec<&str> = clean.split_whitespace().collect();
+    if words.len() >= 3 {
+        let fl = format!("{} {}", words[0], words[words.len() - 1]);
+        if !queries.contains(&fl) {
+            queries.push(fl);
+        }
+        let fs = format!("{} {}", words[0], words[1]);
+        if !queries.contains(&fs) {
+            queries.push(fs);
+        }
+    }
+
+    let mut picked_img = String::new();
+    let mut hit_rate_limit = false;
+    let mut retry_ms: u64 = 0;
+
+    for q in queries {
+        let url = format!(
+            "https://www.thesportsdb.com/api/v1/json/123/searchplayers.php?p={}",
+            percent_encode(&q)
+        );
+        let cached_text = http_cache().lock().ok().and_then(|g| {
+            g.get(&url).and_then(|(ts, b)| {
+                if ts.elapsed() < Duration::from_secs(3600) && b.trim_start().starts_with('{') {
+                    Some(b.clone())
+                } else {
+                    None
+                }
+            })
+        });
+
+        let text = match cached_text {
+            Some(c) => c,
+            None => {
+                // Check Cloudflare 1015 backoff + gentle 680ms request pacing
+                let wait_ms = {
+                    if let Ok(mut g) = tsdb_gate().lock() {
+                        if let Some(until) = g.1 {
+                            let now = Instant::now();
+                            if now < until {
+                                hit_rate_limit = true;
+                                retry_ms = (until - now).as_millis() as u64 + 300;
+                                break;
+                            }
+                            g.1 = None;
+                        }
+                        let wait = g.0.map_or(0, |last| {
+                            let el = last.elapsed();
+                            if el < Duration::from_millis(680) {
+                                (Duration::from_millis(680) - el).as_millis() as u64
+                            } else {
+                                0
+                            }
+                        });
+                        g.0 = Some(Instant::now() + Duration::from_millis(wait));
+                        wait
+                    } else {
+                        0
+                    }
+                };
+                if wait_ms > 0 {
+                    std::thread::sleep(Duration::from_millis(wait_ms));
+                }
+                match dqd_fetch_raw_timeout(&url, "5", "9") {
+                    Ok(t) => {
+                        let tr = t.trim();
+                        if tr.contains("error code: 1015") || !tr.starts_with('{') {
+                            if let Ok(mut g) = tsdb_gate().lock() {
+                                g.1 = Some(Instant::now() + Duration::from_secs(8));
+                            }
+                            hit_rate_limit = true;
+                            retry_ms = 8300;
+                            break;
+                        }
+                        // Only cache valid JSON responses! Never poison http_cache with 1015/HTML!
+                        if let Ok(mut g) = http_cache().lock() {
+                            g.insert(url.clone(), (Instant::now(), t.clone()));
+                        }
+                        t
+                    }
+                    Err(_) => continue,
+                }
+            }
+        };
+
+        let parsed: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        let arr = parsed.get("player").and_then(|v| v.as_array());
+        let best = arr.and_then(|list| {
+            list.iter()
+                .map(|p| (score_tsdb_candidate(p, &q), p))
+                .filter(|(sc, _)| *sc > 50)
+                .max_by_key(|(sc, _)| *sc)
+                .map(|(_, p)| p)
+        });
+        if let Some(p) = best {
+            let raw_cutout = p.get("strCutout").and_then(|v| v.as_str()).unwrap_or("").trim();
+            let raw_render = p.get("strRender").and_then(|v| v.as_str()).unwrap_or("").trim();
+            let chosen = if !raw_cutout.is_empty() {
+                raw_cutout
+            } else {
+                raw_render
+            };
+            if !chosen.is_empty() {
+                picked_img = chosen.to_string();
+                break;
+            }
+        }
+    }
+
+    if picked_img.is_empty() {
+        return CutoutOutcome {
+            data_uri: String::new(),
+            url: String::new(),
+            cached: false,
+            throttled: false,
+            rate_limited: hit_rate_limit,
+            retry_after_ms: retry_ms,
+        };
+    }
+
+    // 3. Download FULL original resolution transparent PNG/WebP from r2.thesportsdb.com & persist to disk cache
+    let img_bytes = dqd_fetch_bytes_timeout(&picked_img, "6", "15")
+        .ok()
+        .filter(|b| b.len() > 2048 && detect_img_mime(b).is_some());
+
+    if let Some(bytes) = img_bytes {
+        let mime = detect_img_mime(&bytes).unwrap_or("image/png");
+        if !pid.is_empty() {
+            if let Some(path) = cutout_cache_path(pid) {
+                let _ = std::fs::write(&path, &bytes);
+            }
+        }
+        let uri = format!("data:{};base64,{}", mime, STANDARD.encode(&bytes));
+        return CutoutOutcome {
+            data_uri: uri,
+            url: picked_img,
+            cached: false,
+            throttled: false,
+            rate_limited: false,
+            retry_after_ms: 0,
+        };
+    }
+    CutoutOutcome {
+        data_uri: String::new(),
+        url: picked_img,
+        cached: false,
+        throttled: false,
+        rate_limited: true,
+        retry_after_ms: 2500,
+    }
+}
+
+#[tauri::command]
+async fn dqd_player_cutout(
+    id: String,
+    name: String,
+    disk_only: Option<bool>,
+) -> Result<Value, String> {
+    let pid = id.trim().to_string();
+    if !pid.is_empty() && (!pid.bytes().all(|c| c.is_ascii_digit()) || pid.len() > 20) {
+        return Ok(json!({ "cutout": "", "dataUri": "" }));
+    }
+    let only_disk = disk_only.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || {
+        let res = resolve_player_cutout_blocking(&pid, &name, only_disk);
+        Ok(json!({
+            "cutout": res.data_uri,
+            "dataUri": res.data_uri,
+            "url": res.url,
+            "cached": res.cached,
+            "throttled": res.throttled,
+            "rateLimited": res.rate_limited,
+            "retryAfterMs": res.retry_after_ms
+        }))
+    })
+    .await
+    .map_err(|_| "球员立绘拉取失败")?
+}
+
+#[tauri::command]
+async fn dqd_team_star(id: String) -> Result<Value, String> {
+    let tid = id.trim().to_string();
+    if tid.is_empty() || tid.len() > 20 || !tid.bytes().all(|c| c.is_ascii_digit()) {
+        return Ok(json!({ "found": false }));
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        // 1. Instant <1ms hit from team star RAM cache (1h TTL)
+        if let Ok(g) = team_star_cache().lock() {
+            if let Some((ts, val)) = g.get(&tid) {
+                if ts.elapsed() < Duration::from_secs(3600) {
+                    return Ok(val.clone());
+                }
+            }
+        }
+
+        // 2. Fetch live Dongqiudi team squad (with market value, goals, assists, captain flags)
+        let rich_url = format!(
+            "https://sport-data.dongqiudi.com/soccer/biz/dqd/v1/team/member/{}",
+            tid
+        );
+        let text = match dqd_fetch_cached(&rich_url, 600) {
+            Ok(t) => t,
+            Err(_) => return Ok(json!({ "found": false })),
+        };
+        let parsed: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        let groups = match parsed.pointer("/data/list").and_then(|v| v.as_array()) {
+            Some(a) => a,
+            None => return Ok(json!({ "found": false })),
+        };
+
+        struct Cand {
+            pid: String,
+            cn: String,
+            en: String,
+            num: String,
+            pos: String,
+            goals: i64,
+            assists: i64,
+            mv_wan: f64,
+            mv_str: String,
+            score: f64,
+        }
+
+        let mut cands: Vec<Cand> = Vec::new();
+        for g in groups {
+            let gtitle = g.get("title").and_then(|s| s.as_str()).unwrap_or("");
+            if gtitle.contains("教练") || gtitle.contains("主帅") {
+                continue;
+            }
+            if let Some(arr) = g.get("data").and_then(|v| v.as_array()) {
+                for p in arr {
+                    let pid = p
+                        .get("person_id")
+                        .and_then(|v| v.as_str().map(|s| s.to_string()).or_else(|| v.as_i64().map(|n| n.to_string())))
+                        .unwrap_or_default();
+                    let cn = p.get("person_name").and_then(|s| s.as_str()).unwrap_or("").trim().to_string();
+                    let en = p.get("person_en_name").and_then(|s| s.as_str()).unwrap_or("").trim().to_string();
+                    if pid.is_empty() || cn.is_empty() || en.is_empty() {
+                        continue;
+                    }
+                    let num = p
+                        .get("shirtnumber")
+                        .and_then(|v| v.as_str().map(|s| s.to_string()).or_else(|| v.as_i64().map(|n| n.to_string())))
+                        .unwrap_or_default();
+                    let ptype = p.get("type").and_then(|s| s.as_str()).unwrap_or("");
+                    let is_cap = p
+                        .get("captain_logo")
+                        .and_then(|s| s.as_str())
+                        .map(|s| !s.trim().is_empty())
+                        .unwrap_or(false);
+
+                    let mut mv_wan = 0.0;
+                    let mut mv_str = String::new();
+                    let mut goals: i64 = 0;
+                    let mut assists: i64 = 0;
+                    let mut apps: i64 = 0;
+                    if let Some(stats) = p.get("statistic").and_then(|v| v.as_array()) {
+                        for item in stats {
+                            if let Some(obj) = item.as_object() {
+                                for (k, v) in obj {
+                                    let vs = v.as_str().unwrap_or("").trim();
+                                    if k.contains("身价") {
+                                        mv_wan = parse_wan_value(vs);
+                                        mv_str = vs.to_string();
+                                    } else if k == "进球" {
+                                        goals = vs.parse().unwrap_or(0);
+                                    } else if k == "助攻" {
+                                        assists = vs.parse().unwrap_or(0);
+                                    } else if k == "出场" {
+                                        apps = vs.parse().unwrap_or(0);
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    let pos_bonus = match ptype {
+                        "attacker" => 950.0,
+                        "midfielder" => 460.0,
+                        "goalkeeper" => -800.0,
+                        _ => 0.0,
+                    };
+                    let cap_bonus = if is_cap { 520.0 } else { 0.0 };
+                    let score = mv_wan
+                        + (goals as f64) * 260.0
+                        + (assists as f64) * 120.0
+                        + (apps as f64) * 14.0
+                        + cap_bonus
+                        + pos_bonus;
+
+                    cands.push(Cand {
+                        pid,
+                        cn,
+                        en,
+                        num,
+                        pos: gtitle.to_string(),
+                        goals,
+                        assists,
+                        mv_wan,
+                        mv_str,
+                        score,
+                    });
+                }
+            }
+        }
+        if cands.is_empty() {
+            return Ok(json!({ "found": false }));
+        }
+        cands.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+        let top = &cands[..cands.len().min(5)];
+
+        // 3. First check instant <1ms disk cache across top 5 star candidates!
+        for c in top {
+            let disk = resolve_player_cutout_blocking(&c.pid, &c.en, true);
+            if !disk.data_uri.is_empty() {
+                let val = json!({
+                    "found": true,
+                    "person_id": c.pid,
+                    "person_name": c.cn,
+                    "person_en_name": c.en,
+                    "shirtnumber": c.num,
+                    "position": c.pos,
+                    "goals": c.goals,
+                    "assists": c.assists,
+                    "mv_wan": c.mv_wan,
+                    "mv_str": c.mv_str,
+                    "cutout": disk.data_uri,
+                    "dataUri": disk.data_uri,
+                    "cached": true
+                });
+                if let Ok(mut g) = team_star_cache().lock() {
+                    g.insert(tid.clone(), (Instant::now(), val.clone()));
+                }
+                return Ok(val);
+            }
+        }
+
+        // 4. Fetch HD half-body cutout from TheSportsDB for top 5 star candidates in priority order
+        let mut hit_rl = false;
+        let mut retry_ms: u64 = 0;
+        for c in top {
+            let res = resolve_player_cutout_blocking(&c.pid, &c.en, false);
+            if res.rate_limited || res.throttled {
+                hit_rl = true;
+                retry_ms = res.retry_after_ms.max(2500);
+                break;
+            }
+            if !res.data_uri.is_empty() {
+                let val = json!({
+                    "found": true,
+                    "person_id": c.pid,
+                    "person_name": c.cn,
+                    "person_en_name": c.en,
+                    "shirtnumber": c.num,
+                    "position": c.pos,
+                    "goals": c.goals,
+                    "assists": c.assists,
+                    "mv_wan": c.mv_wan,
+                    "mv_str": c.mv_str,
+                    "cutout": res.data_uri,
+                    "dataUri": res.data_uri,
+                    "cached": res.cached
+                });
+                if let Ok(mut g) = team_star_cache().lock() {
+                    g.insert(tid.clone(), (Instant::now(), val.clone()));
+                }
+                return Ok(val);
+            }
+        }
+
+        // Only cache a genuine "no star cutout" miss when NOT rate-limited
+        let miss = json!({ "found": false, "rateLimited": hit_rl, "retryAfterMs": retry_ms });
+        if !hit_rl {
+            if let Ok(mut g) = team_star_cache().lock() {
+                g.insert(tid.clone(), (Instant::now(), miss.clone()));
+            }
+        }
+        Ok(miss)
+    })
+    .await
+    .map_err(|_| "球队当家球星拉取失败")?
+}
+
+#[tauri::command]
+async fn dqd_fetch_img_b64(url: String) -> Result<Value, String> {
+    let u = url.trim().to_string();
+    let parsed: tauri::Url = u.parse().map_err(|_| "图片地址无效")?;
+    let host = parsed.host_str().unwrap_or("");
+    let ok_host = host.ends_with(".qunliao.info")
+        || host.ends_with(".dongqiudi.com")
+        || host.ends_with(".thesportsdb.com");
+    if parsed.scheme() != "https" || !ok_host {
+        return Err("不支持的图片域名".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let bytes = dqd_fetch_bytes_timeout(&u, "3", "7")?;
+        if bytes.len() < 128 || bytes.len() > 2 * 1024 * 1024 {
+            return Ok(json!({ "dataUri": "" }));
+        }
+        let mime = if bytes.starts_with(b"\x89PNG") {
+            "image/png"
+        } else if bytes.starts_with(b"RIFF") {
+            "image/webp"
+        } else {
+            "image/jpeg"
+        };
+        Ok(json!({ "dataUri": format!("data:{};base64,{}", mime, STANDARD.encode(&bytes)) }))
+    })
+    .await
+    .map_err(|_| "图片代理拉取失败")?
+}
+
+#[tauri::command]
+fn cache_manage(action: String) -> Value {
+    let dir = cutout_cache_dir();
+    let mut files: u64 = 0;
+    let mut bytes: u64 = 0;
+    if action == "clear" {
+        if let Some(ref d) = dir {
+            if let Ok(entries) = std::fs::read_dir(d) {
+                for ent in entries.flatten() {
+                    if let Ok(meta) = ent.metadata() {
+                        if meta.is_file() {
+                            bytes += meta.len();
+                            files += 1;
+                            let _ = std::fs::remove_file(ent.path());
+                        }
+                    }
+                }
+            }
+        }
+        if let Ok(mut g) = http_cache().lock() {
+            g.clear();
+        }
+        if let Ok(mut g) = team_star_cache().lock() {
+            g.clear();
+        }
+        return json!({
+            "clearedFiles": files,
+            "clearedBytes": bytes,
+            "dir": dir.map(|p| p.display().to_string()).unwrap_or_default()
+        });
+    }
+    if let Some(ref d) = dir {
+        if let Ok(entries) = std::fs::read_dir(d) {
+            for ent in entries.flatten() {
+                if let Ok(meta) = ent.metadata() {
+                    if meta.is_file() {
+                        files += 1;
+                        bytes += meta.len();
+                    }
+                }
+            }
+        }
+    }
+    let ram_entries = http_cache().lock().map(|g| g.len()).unwrap_or(0);
+    json!({
+        "files": files,
+        "bytes": bytes,
+        "ramEntries": ram_entries,
+        "dir": dir.map(|p| p.display().to_string()).unwrap_or_default()
+    })
+}
+
+#[tauri::command]
+fn win_minimize(app: tauri::AppHandle) {
+    if let Some(w) = app.get_window("main") {
+        let _ = w.minimize();
+    }
+}
+
+#[tauri::command]
+fn win_toggle_maximize(app: tauri::AppHandle) -> bool {
+    if let Some(w) = app.get_window("main") {
+        if w.is_maximized().unwrap_or(false) {
+            let _ = w.unmaximize();
+            return false;
+        } else {
+            let _ = w.maximize();
+            return true;
+        }
+    }
+    false
+}
+
+#[tauri::command]
+fn win_is_maximized(app: tauri::AppHandle) -> bool {
+    app.get_window("main")
+        .and_then(|w| w.is_maximized().ok())
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+fn win_close(app: tauri::AppHandle) {
+    if let Some(w) = app.get_window("main") {
+        let _ = w.close();
+    }
+}
+
+#[tauri::command]
+fn win_start_drag(app: tauri::AppHandle) {
+    if let Some(w) = app.get_window("main") {
+        let _ = w.start_dragging();
+    }
+}
+
+#[tauri::command]
+fn win_show(app: tauri::AppHandle) {
+    if let Some(w) = app.get_window("main") {
+        let _ = w.maximize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+fn main() {
+    // Pre-warm today's match schedule in background while WebView2 initializes!
+    std::thread::spawn(|| {
+        let url = format!(
+            "https://api.dongqiudi.com/data/tab/new/important?start={}%2000:00:00&init=1",
+            beijing_today_iso()
+        );
+        let _ = dqd_fetch_cached(&url, 45);
+    });
+
+    tauri::Builder::default()
+        .setup(|app| {
+            // Safety fallback: ensure main window always becomes visible even if frontend init is delayed
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(1200));
+                if let Some(w) = handle.get_window("main") {
+                    if !w.is_visible().unwrap_or(true) {
+                        let _ = w.maximize();
+                        let _ = w.show();
+                        let _ = w.set_focus();
+                    }
+                }
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            fetch_market,
+            load_config,
+            save_config,
+            open_login_window,
+            close_login_window,
+            ai_analyze,
+            dqd_search,
+            dqd_matches,
+            dqd_detail,
+            dqd_league,
+            dqd_news,
+            dqd_article,
+            dqd_team_members,
+            dqd_team_detail,
+            dqd_match_overview,
+            dqd_match_lineup,
+            dqd_league_seasons,
+            dqd_standing_season,
+            dqd_standing_fast,
+            dqd_player_cutout,
+            dqd_team_star,
+            dqd_fetch_img_b64,
+            cache_manage,
+            show_game_view,
+            hide_game_view,
+            close_game_view,
+            reload_game_view,
+            open_game_window,
+            win_minimize,
+            win_toggle_maximize,
+            win_is_maximized,
+            win_close,
+            win_start_drag,
+            win_show
+        ])
+        .run(tauri::generate_context!())
+        .expect("Unable to start Football Studio");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use flate2::{write::GzEncoder, Compression};
+
+    #[test]
+    fn headers_pass_through() {
+        let h =
+            parse_headers("Origin: x\r\nAuthorization: y\nX-Custom: z\nlang: zh\nLang: en").unwrap();
+        assert_eq!(h.len(), 4);
+        assert!(h.iter().any(|(k, v)| k == "Lang" && v == "en"));
+        for bad in ["lang: zh\rX: y", "bad", "a b: c"] {
+            assert!(parse_headers(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn auth_headers() {
+        let h = build_headers("TOKEN", "123", 1700000000000, "Origin: https://o\nX-A: 1").unwrap();
+        let get = |n: &str| {
+            h.iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(n))
+                .unwrap()
+                .1
+                .clone()
+        };
+        assert_eq!(get("requestId"), "TOKEN");
+        assert_eq!(get("Origin"), "https://o");
+        assert_eq!(get("request-code"), r#"{"panda-bss-source":"2"}"#);
+        let c = get("checkId");
+        let parts: Vec<&str> = c.split('-').collect();
+        assert_eq!(parts[0], "pc");
+        assert_eq!(parts[1].len(), 32);
+        assert_eq!(parts[2], "123");
+        assert_eq!(parts[3], "1700000000000");
+        assert!(build_headers("", "1", 1, "").is_err());
+    }
+
+    #[test]
+    fn url_params() {
+        let u = build_url(4, "42", "99", 1234567890123).unwrap();
+        assert!(u.ends_with(
+            "getMatchOddsInfo1PB?mcid=0&mid=42&cuid=99&newUser=0&isMr=&t=1234567890123"
+        ));
+        assert!(build_url(3, "", "1", 1).is_err());
+    }
+
+    #[test]
+    fn gzip_pipeline() {
+        let mut e = GzEncoder::new(Vec::new(), Compression::default());
+        e.write_all(r#"{"odds":[1.5,2]}"#.as_bytes()).unwrap();
+        let b64 = STANDARD.encode(e.finish().unwrap());
+        assert!(b64.starts_with("H4sI"));
+        let mut reply = json!({});
+        handle_envelope(
+            json!({"code":"0000000","data":b64,"msg":"","ts":1}),
+            &mut reply,
+        );
+        assert_eq!(reply["data"]["odds"][0], json!(1.5));
+        let mut bad = json!({});
+        handle_envelope(json!({"code":"0401013","msg":"x"}), &mut bad);
+        assert!(bad["error"].as_str().unwrap().contains("0401013"));
+    }
+}

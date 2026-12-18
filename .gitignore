@@ -1,0 +1,23 @@
+# Rust / Cargo build outputs
+/target/
+/cargo-local/
+*.pdb
+*.d
+
+# Local runtime configs, credentials & caches
+config.json
+*.env
+.env.*
+*.log
+
+# Compiled binaries & installers (publish installers via GitHub Releases)
+*.exe
+*.msi
+*.zip
+/release-installer/
+
+# Backups & OS junk
+*.bak
+backup*/
+.DS_Store
+Thumbs.db

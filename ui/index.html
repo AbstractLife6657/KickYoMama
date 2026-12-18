@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>踢你妈 KYM · 足球数据与实盘中心</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="hub-mode">
+
+<!-- Frameless Minimalist Concept Header (Draggable Window Bar) -->
+<header id="titlebar">
+  <!-- Hub Brand: 踢你妈 KICK YO MAMA Official Logo -->
+  <div class="brand-box hub-only brand-kym" onclick="openHubTab('home')" ondblclick="event.stopPropagation();if(window.SevenMotion)SevenMotion.launchIntro({force:true})" title="返回比赛中心（双击重播开场双模块转场动画）">
+    <img class="brand-wordmark kym" src="assets/brand/KYM-7.png" alt="踢你妈 KICK YO MAMA">
+  </div>
+
+  <!-- Betting Brand: 赌你妈 BET YO MAMA Official Logo -->
+  <div class="brand-box bet-only brand-bym" onclick="if(window.SevenMotion)SevenMotion.play('both',{force:true})" title="点击预览完整转场动画">
+    <img class="logo-bet" id="logo" style="display:none">
+    <img class="brand-wordmark bym" src="assets/brand/BYM-7.png" alt="赌你妈 BET YO MAMA">
+    <span class="bet-brand-sep"></span>
+    <span class="bet-brand-sub">PRO · 实盘分析</span>
+  </div>
+  <input type="file" hidden id="file" accept="image/png,image/webp,image/jpeg">
+
+  <!-- Concept Center Floating Nav (Hub Mode) -->
+  <nav class="top-nav hub-only">
+    <button id="hubNavHome" class="on" onclick="openHubTab('home')">比赛中心</button>
+    <button id="hubNavMatches" onclick="openHubTab('matches')">赛程</button>
+    <button id="hubNavStandings" onclick="openLeagueDirectory(dqdLeagueCid,'standings')">积分榜</button>
+    <button id="hubNavNews" onclick="openHubTab('news')">新闻</button>
+    <button id="hubNavDir" onclick="openLeagueDirectory(dqdLeagueCid,'clubs')">球队与球员</button>
+    <button id="hubNavGame" onclick="openHubTab('game')">足一把</button>
+    <button id="hubNavFav" onclick="openHubTab('fav')">关注</button>
+  </nav>
+
+  <div class="sp bet-only"></div>
+
+  <!-- Right Controls -->
+  <div class="hdr-right">
+    <div class="search-pop collapsed" id="searchPop">
+      <div class="search-mode bet-only">
+        <button id="smOdds" class="on" onclick="setSearchMode('odds')">盘口</button>
+        <button id="smDqd" onclick="setSearchMode('dqd')">懂球帝</button>
+      </div>
+      <button class="icon-circle hub-only" style="width:30px;height:30px" onclick="toggleHubSearch()" title="搜索球队、球员或资讯 (Ctrl+K)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      </button>
+      <input id="q" placeholder="搜索赛事、联赛或球队">
+      <kbd class="kbd-hint bet-only" id="qKbd">Ctrl K</kbd>
+      <button class="icon-circle" id="qClear" style="width:22px;height:22px;font-size:11px;display:none" onclick="clearSearchInput()" title="清空搜索">✕</button>
+      <button class="btn-ghost" id="qGo" style="padding:3px 9px;font-size:11.5px" onclick="runGlobalSearch()">搜</button>
+    </div>
+
+    <span class="bet-status-inline bet-only" id="connPill"><i id="connDot" class="dot"></i><span id="state">未连接</span></span>
+    <span id="clock" class="muted bet-only"></span>
+
+    <button class="icon-circle hub-only" style="width:32px;height:32px" onclick="openHubSettings()" title="设置、实时刷新与缓存管理">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+
+    <button class="btn-bet hub-only" style="padding:4px 11px 4px 7px;font-size:13px;border-radius:10px" onclick="setAppMode('betting')" title="全屏转场进入「赌你妈」实盘盘口分析模块"><img class="btn-badge-ico" src="assets/brand/bym-badge.png" alt=""><span>赌你妈 ↗</span></button>
+    <button class="btn-ghost bet-only bet-back-pill" onclick="setAppMode('hub')" title="全屏转场返回「踢你妈」足球数据中心"><img class="btn-badge-ico" src="assets/brand/kym-badge.png" alt=""><span>踢你妈中心</span></button>
+    <button class="btn bet-only" id="betLoginBtn" style="padding:5px 11px;font-size:12px" onclick="onBetLoginBtnClick()">🔐 登录开云</button>
+    <button class="icon-circle bet-only" style="width:32px;height:32px" onclick="openAiModal()" title="AI / DeepSeek 模型与 API 设置">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+
+    <span class="win-sep"></span>
+    <div class="win-ctrl">
+      <button onclick="winAction('min')" title="最小化">─</button>
+      <button id="winMaxBtn" onclick="winAction('max')" title="最大化 / 还原">❐</button>
+      <button class="win-x" onclick="winAction('close')" title="关闭">✕</button>
+    </div>
+  </div>
+</header>
+
+<!-- Floating Left Official League Emblems Dock (Hub Mode Only) -->
+<div class="league-dock hub-only" id="hubLeagueRail"></div>
+
+<div class="shell">
+  <!-- Hub Mode Stage (Full-Bleed Match Center, 1:1 Schedule Split, OR Elevated Glass Sheet) -->
+  <div class="hub-stage hub-only" id="hubStage">
+    <!-- Full-Bleed Stadium Match Center (Default View) -->
+    <div class="mc-stage" id="mcStage"></div>
+
+    <!-- 1:1 Concept Schedule Split Stage (本周赛程) -->
+    <div class="sch-stage" id="schStage" style="display:none"></div>
+
+    <!-- 1:1 Concept Standings & League Directory Split Stage (积分榜 / 球队与球员) -->
+    <div class="dir-stage" id="dirStage" style="display:none"></div>
+
+    <!-- 1:1 Concept Full-Bleed Match Detail Stage (比赛详情) -->
+    <div class="match-stage" id="matchStage" style="display:none"></div>
+
+    <!-- 1:1 Concept Full-Bleed Player Profile Stage (球员全景档案) -->
+    <div class="player-stage" id="playerStage" style="display:none"></div>
+
+    <!-- 1:1 Concept Full-Bleed Club / Team Detail Stage (俱乐部档案与阵容) -->
+    <div class="team-stage" id="teamStage" style="display:none"></div>
+
+    <!-- Elevated Glass Sheet (News / Game / Fav / Article) -->
+    <div class="glass-sheet" id="hubSheet" style="display:none">
+      <div class="ws-bar" id="hubWsBar"></div>
+      <div class="ws-scroll" id="hubWsBody"></div>
+      <div class="ws-foot" id="hubWsFoot"></div>
+    </div>
+  </div>
+
+  <!-- Betting Mode Left Rail (Multi-Sport + Concept Art Layout) -->
+  <nav class="bet-rail bet-only">
+    <div class="nav-sec-row">
+      <span class="nav-sec" style="margin:0">运动分类</span>
+      <button class="rail-more-btn" id="sportMoreBtn" onclick="toggleMoreSports()" title="展开/收起更多体育项目">更多 ▾</button>
+    </div>
+    <div class="sport-grid" id="sportNav"></div>
+
+    <div class="nav-sec">赛事中心</div>
+    <button id="navLive" class="on" onclick="setMarketBoard('live')"><span class="rail-ico">📡</span>实盘滚球<span class="cnt" id="cntLive">0</span></button>
+    <button id="navToday" onclick="setMarketBoard('today')"><span class="rail-ico">📅</span>今日未开<span class="cnt" id="cntToday">0</span></button>
+    <button id="navEarly" onclick="setMarketBoard('early')"><span class="rail-ico">🌅</span>早盘未开<span class="cnt" id="cntEarly">0</span></button>
+    <button id="navParlay" onclick="setWorkspace('parlay')"><span class="rail-ico">🎟</span>智能打串<span class="cnt parlay-cnt" id="cntParlay">0</span></button>
+    <button id="navAna" onclick="setWorkspace('ana')"><span class="rail-ico">📊</span>深度盘口<span class="cnt" id="cntMkt">0</span></button>
+    <button id="navDqd" onclick="setWorkspace('dqd')"><span class="rail-ico">📖</span>懂球帝资料库</button>
+    <button id="navFav" onclick="pickFav()"><span class="rail-ico">☆</span>我的关注<span class="cnt" id="cntFav">0</span></button>
+
+    <div class="nav-sec">联赛筛选</div>
+    <div id="leagueNav"><button class="on" onclick="pickLeague('')"><span class="lg-name">全部联赛</span><span class="cnt">0</span></button></div>
+
+    <div class="nav-sec" style="margin-top:auto">数据工具</div>
+    <button onclick="openImport()"><span class="rail-ico">⇩</span>导入 JSON</button>
+    <input id="import" type="file" hidden accept=".json,.txt">
+    <button onclick="inspectData()"><span class="rail-ico">📊</span>数据预览</button>
+    <button onclick="switchAside('conn')"><span class="rail-ico">⚙</span>连接诊断</button>
+    <button class="rail-health" id="railHealthBtn" onclick="onBetLoginBtnClick()"><i class="dot ok" id="railHealthDot"></i><span id="railHealthTxt">数据正常</span></button>
+  </nav>
+
+  <!-- Betting Mode Center Stage -->
+  <main class="bet-main bet-only">
+    <div class="hero-stadium" id="hero"></div>
+    <div class="bet-board-card workspace" id="betMainCard">
+      <div class="ws-bar" id="wsBar"></div>
+      <div class="ws-scroll" id="wsBody"></div>
+      <div class="ws-foot" id="wsFoot"></div>
+    </div>
+    <div class="bet-bento" id="betBento"></div>
+  </main>
+
+  <!-- Betting Mode Right Panel: Concept Art AI + Parlay Slip + Connection -->
+  <aside class="bet-only">
+    <div class="aside-hdr">
+      <div class="aside-tabs">
+        <button id="tabAi" class="on" onclick="switchAside('ai')">✦ AI 盘口研报</button>
+        <button id="tabParlay" onclick="switchAside('parlay')">🎟 串关单 <span class="tab-badge" id="asideParlayCnt">0</span></button>
+        <button id="tabConn" onclick="switchAside('conn')">⚙ 连接</button>
+      </div>
+      <button class="icon-circle" style="width:28px;height:28px;margin-right:6px" onclick="openAiModal()" title="配置 DeepSeek / AI API Key">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+      </button>
+    </div>
+
+    <div id="paneAi" class="pane on">
+      <div class="ai-ctx">
+        <div class="row">
+          <select id="aiModelQuick" class="ai-model-sel" onchange="onQuickModelChange(this.value)" title="快速切换 AI 模型">
+            <option value="deepseek-chat">deepseek-chat</option>
+            <option value="deepseek-reasoner">deepseek-reasoner (R1)</option>
+            <option value="gpt-4o-mini">gpt-4o-mini</option>
+            <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+            <option value="qwen2.5:14b">qwen2.5:14b (Ollama)</option>
+          </select>
+          <span class="ai-link-dot" id="dqdCtxBadge" title="懂球帝基本面关联状态">● 基本面未关联</span>
+        </div>
+        <button class="btn-ai-hero" id="aiHeroBtn" onclick="askAi('full')">✦ 生成综合研报</button>
+        <div class="ai-grid-chips">
+          <button onclick="askAi('ea')">↻ 欧亚转换</button>
+          <button onclick="askAi('ou')">〰 大小球节奏</button>
+          <button onclick="askAi('move')">⚡ 变盘异动</button>
+          <button onclick="linkDqdForCurrentMatch()">📄 关联基本面</button>
+        </div>
+        <div id="aiMatchLine" class="muted" style="display:none">当前未选中赛事</div>
+      </div>
+      <div id="chatBox" class="chat-box"></div>
+      <div class="chat-foot-wrap">
+        <div class="chat-foot">
+          <textarea id="aiPrompt" placeholder="针对本场比赛提问…"></textarea>
+          <button class="btn-send-sq" id="aiSendBtn" onclick="sendCustomAi()" title="发送 (Enter)">↑</button>
+        </div>
+        <div class="chat-disc">
+          <span>仅供数据研究参考，不构成投注建议。</span>
+          <button class="link-mini" onclick="clearChat()">清空对话</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="paneParlay" class="pane">
+      <div class="parlay-side" id="parlaySideBody"></div>
+    </div>
+
+    <div id="paneConn" class="pane">
+      <div class="conn-scroll">
+        <div class="conn-card">
+          <div class="row" style="margin-bottom:6px">
+            <b style="color:#7dd3fc">软件内登录开云（自动同步）</b>
+            <span class="sp"></span>
+            <span id="syncTag" class="pill warn">待登录</span>
+          </div>
+          <div class="muted" style="margin-bottom:8px">登录后进入体育大厅，系统自动捕获会话、保存至 config.json 并自动切回主界面。</div>
+          <input id="login_url" style="width:100%;margin-bottom:8px;font-size:12px" placeholder="https://www.9nsyvg.vip:6443/game/sport/ob?enName=YBTY">
+          <div class="row">
+            <button class="btn sp" id="connLoginBtn" onclick="openLogin()">🔐 打开登录窗口</button>
+            <button class="btn-ghost" id="connSwitchBtn" style="display:none" onclick="openLogin(true)" title="忽略当前 Token，打开窗口以便退出并切换其他账号">切换账号</button>
+            <button class="btn-ghost" onclick="closeLogin()">关闭窗口</button>
+          </div>
+        </div>
+        <label class="flabel" for="token">Token (requestId)</label>
+        <div class="row">
+          <input id="token" type="password" autocomplete="off" spellcheck="false" style="flex:1" placeholder="登录后自动填入">
+          <button class="btn-ghost" id="eye" onclick="toggleToken()">显示</button>
+        </div>
+        <label class="flabel" for="cuid">用户 ID (cuid)</label>
+        <input id="cuid" autocomplete="off" spellcheck="false" style="width:100%" placeholder="数字用户 ID">
+        <label class="flabel" for="mid">单场查询编号 (mid)</label>
+        <input id="mid" value="" maxlength="20" inputmode="numeric" style="width:100%" placeholder="选中比赛后自动填入">
+        <label class="flabel" for="headers">额外自定义请求头 (无白名单限制)</label>
+        <textarea id="headers" spellcheck="false" autocomplete="off" rows="2" style="width:100%;resize:vertical" placeholder="Accept-Language: zh-CN"></textarea>
+        <div class="row" style="margin:10px 0 12px">
+          <button class="btn" onclick="saveConfig(true)">保存配置</button>
+          <small id="cfgState" class="sp">读取中…</small>
+        </div>
+        <div class="row" style="margin:4px 0 6px">
+          <b style="font-size:12.5px">接口单点诊断</b>
+          <span class="sp"></span>
+          <button class="btn-ghost" style="font-size:11.5px;padding:4px 8px" onclick="inspectData()">明文预览</button>
+        </div>
+        <div id="units"></div>
+        <button id="probe" class="btn" style="width:100%;margin-top:10px" onclick="probe()">检查全部 5 项接口</button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- Dialogs -->
+<dialog id="aiModal">
+  <div class="row" style="margin-bottom:8px"><h3 style="margin:0" class="sp">✦ AI 盘口助手模型配置</h3><button class="btn-ghost" onclick="$('#aiModal').close()">关闭</button></div>
+  <div class="muted">支持所有 OpenAI Chat Completions 兼容接口，配置持久化保存在本地 config.json。</div>
+  <div class="preset-row">
+    <button class="btn-ghost" onclick="applyAiPreset('deepseek')">DeepSeek V3 (chat)</button>
+    <button class="btn-ghost" onclick="applyAiPreset('deepseek_r1')">DeepSeek R1 (reasoner)</button>
+    <button class="btn-ghost" onclick="applyAiPreset('openai')">OpenAI</button>
+    <button class="btn-ghost" onclick="applyAiPreset('gemini')">Gemini</button>
+    <button class="btn-ghost" onclick="applyAiPreset('ollama')">本地 Ollama</button>
+  </div>
+  <label class="flabel" for="ai_url">API 地址</label>
+  <input id="ai_url" style="width:100%" placeholder="https://api.deepseek.com/v1/chat/completions">
+  <label class="flabel" for="ai_model">模型名称</label>
+  <input id="ai_model" style="width:100%" placeholder="deepseek-chat">
+  <label class="flabel" for="ai_key">API Key（本地 Ollama 可留空）</label>
+  <input id="ai_key" type="password" style="width:100%" placeholder="sk-...">
+  <div class="row" style="margin-top:14px"><button class="btn" onclick="saveAiModal()">保存配置</button><span id="aiCfgHint" class="muted sp"></span></div>
+</dialog>
+
+<dialog id="inspect">
+  <div class="row" style="margin-bottom:8px"><h3 style="margin:0" class="sp" id="panelTitle">解压后明文 JSON 预览</h3><button class="btn-ghost" onclick="$('#inspect').close()">关闭</button></div>
+  <textarea id="rawInput" spellcheck="false" style="width:100%;height:72px;margin-bottom:8px" placeholder="粘贴包含 code 和 data 的响应 JSON，或普通赛事 JSON"></textarea>
+  <div class="row" style="flex-wrap:wrap;margin-bottom:8px">
+    <button class="btn" onclick="processText($('#rawInput').value)">仅解析</button>
+    <button class="btn-ghost" onclick="processText($('#rawInput').value,true)">解析并导入</button>
+    <button class="btn-ghost" onclick="$('#import').click()">选择文件</button>
+    <select id="snap" onchange="displaySample()"></select>
+    <span class="sp"></span>
+    <button class="btn-ghost" id="modeBtn" onclick="toggleMode()">切换摘要</button>
+    <button class="btn-ghost" onclick="copyPlain()">复制明文</button>
+  </div>
+  <div class="mint" id="sampleStatus" style="font-size:12px;margin-bottom:6px"></div>
+  <pre id="sampleText" style="background:#070b13;border:1px solid var(--line);border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;height:40vh;overflow:auto;padding:13px;color:#93c5fd;line-height:1.58;margin:0"></pre>
+</dialog>
+
+<dialog id="info">
+  <div class="row" style="margin-bottom:8px"><h3 style="margin:0" class="sp">提示</h3><button class="btn-ghost" onclick="$('#info').close()">关闭</button></div>
+  <div id="message"></div>
+</dialog>
+
+<!-- Floating Broadcast Toast Notifications (Kickoff Reminders & Live Sync) -->
+<div id="toastDock" class="toast-dock" aria-live="polite"></div>
+
+<script src="betting.js"></script>
+<script src="hub.js"></script>
+<script src="seven-motion.js"></script>
+</body>
+</html>
