@@ -1,9 +1,9 @@
 {
   "productName":"Football Studio",
   "identifier":"com.footballstudio.desktop",
-  "version":"0.2.0",
+  "version":"0.2.1",
   "build":{"frontendDist":"ui"},
-  "app":{"withGlobalTauri":true,"windows":[{"title":"踢你妈 KYM · 足球数据与实盘中心","width":1440,"height":900,"minWidth":1080,"minHeight":680,"maximized":true,"visible":false,"backgroundColor":"#030b08","decorations":false,"resizable":true}]},
+  "app":{"withGlobalTauri":true,"windows":[{"title":"踢你妈 KYM · 足球数据中心","width":1440,"height":900,"minWidth":1080,"minHeight":680,"maximized":true,"visible":false,"backgroundColor":"#030b08","decorations":false,"resizable":true}]},
   "bundle":{"active":false,"icon":["icons/icon.ico"]}
 }
 

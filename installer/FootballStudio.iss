@@ -1,10 +1,9 @@
-﻿; 踢你妈 KYM × 赌你妈 BYM Windows Installer Script (Inno Setup 6)
-; Build from project root after `cargo build --release --target x86_64-pc-windows-msvc`
+﻿; 踢你妈 KYM Windows Installer Script (Inno Setup 6)
 
 #define MyAppName "踢你妈 KYM"
-#define MyAppFullName "踢你妈 KYM · 足球数据与实盘中心"
-#define MyAppVersion "0.2.0"
-#define MyAppPublisher "踢你妈 KYM × 赌你妈 BYM"
+#define MyAppFullName "踢你妈 KYM · 足球数据中心"
+#define MyAppVersion "0.2.1"
+#define MyAppPublisher "踢你妈 KYM"
 #define MyAppExeName "FootballStudio.exe"
 
 [Setup]
@@ -28,13 +27,13 @@ UninstallDisplayName={#MyAppFullName}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
-WizardImageFile=wizard-side.bmp
-WizardSmallImageFile=wizard-small.bmp
+WizardImageFile=.\wizard-side.bmp
+WizardSmallImageFile=.\wizard-small.bmp
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=force
 CloseApplicationsFilter={#MyAppExeName}
-VersionInfoVersion=0.2.0.0
+VersionInfoVersion=0.2.1.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppFullName} 安装程序
 VersionInfoProductName={#MyAppName}
@@ -62,7 +61,7 @@ ButtonBrowse=浏览(&R)...
 ButtonWizardBrowse=浏览(&R)...
 ButtonNewFolder=新建文件夹(&M)
 WelcomeLabel1=欢迎安装 [name]
-WelcomeLabel2=本向导将在您的电脑上安装 [name/ver]。%n%n内置五大联赛高清赛程、当家球星立绘档案、球队荣誉阵容、足一把小游戏，以及一键切换的「赌你妈」实盘盘口与 DeepSeek AI 研报模块。%n%n点击「下一步」继续安装。
+WelcomeLabel2=本向导将在您的电脑上安装 [name/ver]。%n%n内置五大联赛高清赛程、当家球星立绘档案、球队荣誉阵容、足一把小游戏，主队赛历和可选扩展模块。%n%n点击「下一步」继续安装。
 ClickNext=点击「下一步」继续，或点击「取消」退出安装。
 WizardSelectDir=选择安装位置
 SelectDirDesc=您想将 [name] 安装到哪里？
@@ -112,7 +111,7 @@ Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: 
 Name: "autostart"; Description: "开机自动启动 {#MyAppName}"; GroupDescription: "附加任务："; Flags: unchecked
 
 [Files]
-Source: "..\target\x86_64-pc-windows-msvc\release\football-studio.exe"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion
+Source: "..\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Comment: "{#MyAppFullName}"

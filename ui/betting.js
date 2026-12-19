@@ -112,6 +112,23 @@ const oddsHistory=new Map();
 const chatByMatch=new Map();
 const previews=new Map();
 
+const bymKey='kym.bym.enabled.v1';
+let bymEnabled=false;
+try { bymEnabled=localStorage.getItem(bymKey)==='1'; } catch {}
+document.documentElement.classList.toggle('bym-enabled',bymEnabled);
+function toggleBymSetting(){
+  const next=!bymEnabled;
+  try { localStorage.setItem(bymKey,next?'1':'0'); }
+  catch { alert('无法保存设置，请检查本地存储。'); return; }
+  bymEnabled=next;
+  document.documentElement.classList.toggle('bym-enabled',next);
+  if(next) loadConfig(true);
+  else {
+    clearInterval(timer);timer=null;
+    if(appMode==='betting')setAppMode('hub',true);
+  }
+  openHubSettings();
+}
 let appMode='hub';        // 'hub' (绿茵数据中心) | 'betting' (赌你妈 PRO)
 let workspace='dqd';      // 'live' | 'parlay' | 'ana' | 'dqd'
 let activeSport='football';
@@ -204,6 +221,7 @@ function teamNameMatch(a,b){
 }
 
 async function jumpToBettingForMatch(home,away,comp='',ctxText=''){
+  if(!bymEnabled)return false;
   if(ctxText){
     linkedDqdContext=ctxText;
     updateDqdLinkBadge('已联动：'+home+' vs '+away,'ok');
@@ -275,9 +293,11 @@ function updateLogo(){
 
 let _modeSwitchLock=false;
 function setAppMode(mode,silent=false){
+  if(mode==='betting'&&!bymEnabled)return;
   let target=mode==='betting'?'betting':'hub';
   if(!silent&&(_modeSwitchLock||appMode===target))return;
   const apply=()=>{
+    if(target==='betting'&&!bymEnabled)return;
     if(target==='betting'&&typeof forceHideGameNow==='function')forceHideGameNow();
     appMode=target;
     document.body.classList.toggle('hub-mode',appMode==='hub');
@@ -787,6 +807,7 @@ async function requestOne(i,notify=false,listType=null,explicitMid=null,sportId=
 }
 
 async function syncBoard(board=marketBoard,sportId=activeSport){
+  if(!bymEnabled)return false;
   let lt=BOARD_TYPE[board]||1;
   let r=await requestOne(0,false,lt,null,sportId);
   return !!(r&&r.ok);
@@ -1693,7 +1714,7 @@ function render(){
   freshness();
   if(appMode==='hub'){
     renderDqdWorkspace();
-    put('#hubWsFoot',dqdTab==='game'?'🎮 足一把猜球员 · 支持每日挑战 / 无限模式 / 联网对战 / 天梯榜　|　切换页面自动保留当前进度':'踢你妈 KYM · 足球数据中心 · 左侧悬浮栏可直达各大联赛　|　点击右上角「赌你妈 ↗」全屏转场进入实盘盘口分析');
+    put('#hubWsFoot',dqdTab==='game'?'🎮 足一把猜球员 · 支持每日挑战 / 无限模式 / 联网对战 / 天梯榜　|　切换页面自动保留当前进度':'踢你妈 KYM · 足球数据中心 · 左侧悬浮栏可直达各大联赛');
     return;
   }
   if(typeof forceHideGameNow==='function')forceHideGameNow();
@@ -2100,6 +2121,7 @@ async function saveConfig(manual=false){
   }catch(e){put('#cfgState',esc(typeof e==='string'?e:'保存失败'))}
 }
 async function loadConfig(silent=false){
+  if(!bymEnabled)return false;
   try{
     let c=await invoke('load_config');
     let prevT=$('#token').value,prevC=$('#cuid').value;
@@ -2179,6 +2201,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   if(window.__TAURI__?.event?.listen){
     window.__TAURI__.event.listen('auth-synced',e=>{
       let d=e.payload||{};
+  if(!bymEnabled)return false;
       if(d.token)$('#token').value=d.token;
       if(d.cuid)$('#cuid').value=d.cuid;
       if(d.token&&d.cuid){
@@ -2201,21 +2224,54 @@ window.addEventListener('DOMContentLoaded',()=>{
     else if(e.key==='Escape'&&appMode==='hub'){toggleHubSearch(false)}
   });
   let tb=$('#titlebar');
-  if(tb){
-    tb.addEventListener('mousedown',e=>{
-      if(e.button!==0||e.target.closest('button,input,select,a,.brand-box'))return;
-      if(!document.body.classList.contains('win-maximized')&&e.clientY<=6){
-        let dir=e.clientX<=14?'nw':(e.clientX>=window.innerWidth-14?'ne':'n');
-        startWinResize(dir);
+  let topResize=$('#winResizeN');
+  let lastTopClickTs=0, lastTopClickX=0, lastTopClickY=0;
+  function bindTopDragOrMax(el, isTopEdge){
+    if(!el)return;
+    el.addEventListener('mousedown',e=>{
+      if(e.button!==0)return;
+      if(!isTopEdge&&e.target.closest('button,input,select,a,.brand-box'))return;
+      const now=Date.now();
+      const isDbl=(e.detail>=2)||(now-lastTopClickTs<380&&Math.hypot(e.clientX-lastTopClickX,e.clientY-lastTopClickY)<=10);
+      if(isDbl){
+        e.preventDefault();
+        lastTopClickTs=0;
+        winAction('max');
         return;
       }
-      invoke('win_start_drag').catch(()=>{});
+      lastTopClickTs=now;lastTopClickX=e.clientX;lastTopClickY=e.clientY;
+      const sx=e.clientX, sy=e.clientY;
+      const wantResize=!document.body.classList.contains('win-maximized')&&(isTopEdge||sy<=6);
+      const resizeDir=sx<=14?'nw':(sx>=window.innerWidth-14?'ne':'n');
+      let started=false;
+      const onMove=ev=>{
+        if(started)return;
+        if((ev.buttons&1)===0){cleanup();return}
+        if(Math.hypot(ev.clientX-sx,ev.clientY-sy)>=4){
+          started=true;
+          cleanup();
+          if(wantResize)startWinResize(resizeDir);
+          else invoke('win_start_drag').catch(()=>{});
+        }
+      };
+      const cleanup=()=>{
+        window.removeEventListener('mousemove',onMove,true);
+        window.removeEventListener('mouseup',cleanup,true);
+        window.removeEventListener('blur',cleanup);
+      };
+      window.addEventListener('mousemove',onMove,true);
+      window.addEventListener('mouseup',cleanup,true);
+      window.addEventListener('blur',cleanup);
     });
-    tb.addEventListener('dblclick',e=>{
-      if(e.target.closest('button,input,select,a,.brand-box'))return;
+    el.addEventListener('dblclick',e=>{
+      if(!isTopEdge&&e.target.closest('button,input,select,a,.brand-box'))return;
+      if(Date.now()-lastTopClickTs<120)return;
+      e.preventDefault();
       winAction('max');
     });
   }
+  bindTopDragOrMax(tb,false);
+  bindTopDragOrMax(topResize,true);
   window.addEventListener('keydown',e=>{
     if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();if(appMode==='hub')toggleHubSearch(true);else $('#q').focus();return}
     if(appMode==='hub'){

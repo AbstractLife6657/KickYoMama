@@ -315,14 +315,12 @@ body.betting-mode .search-pop:focus-within{border-color:rgba(20,224,149,.5);box-
   position:relative;transition:color .22s ease,transform .2s ease;
 }
 .top-nav button.nav-meme{
-  height:30px;padding:0 11px;border-radius:999px;font-size:13.5px;letter-spacing:.6px;
-  border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);
+  color:rgba(255,255,255,.72);
 }
-.top-nav button.nav-meme.nav-cr7{color:#fde68a;border-color:rgba(250,204,21,.34);background:rgba(250,204,21,.1)}
-.top-nav button.nav-meme.nav-cr7:hover,.top-nav button.nav-meme.nav-cr7.on{background:linear-gradient(135deg,rgba(220,38,38,.78),rgba(202,138,4,.78));color:#fff;border-color:#fde047;box-shadow:0 4px 16px rgba(250,204,21,.32)}
-.top-nav button.nav-meme.nav-utd{color:#fecaca;border-color:rgba(248,113,113,.38);background:rgba(220,38,38,.14)}
-.top-nav button.nav-meme.nav-utd:hover,.top-nav button.nav-meme.nav-utd.on{background:linear-gradient(135deg,#dc2626,#991b1b);color:#fff;border-color:#fca5a5;box-shadow:0 4px 16px rgba(220,38,38,.42)}
-.top-nav button.nav-meme.on::after{display:none}
+.top-nav button.nav-meme.nav-cr7:hover,.top-nav button.nav-meme.nav-cr7.on{color:#ddb87b;text-shadow:0 0 14px rgba(221,184,123,.35)}
+.top-nav button.nav-meme.nav-cr7.on::after{background:#ddb87b;box-shadow:0 0 12px rgba(221,184,123,.75)}
+.top-nav button.nav-meme.nav-utd:hover,.top-nav button.nav-meme.nav-utd.on{color:#ff5a52;text-shadow:0 0 14px rgba(229,57,53,.38)}
+.top-nav button.nav-meme.nav-utd.on::after{background:#e53935;box-shadow:0 0 12px rgba(229,57,53,.8)}
 .top-nav button:hover{color:#fff}
 .top-nav button.on{color:#fff}
 .top-nav button.on::after{
@@ -2935,169 +2933,719 @@ dialog::backdrop{background:rgba(2,10,8,.76);backdrop-filter:blur(6px)}
 dialog[open]{animation:gpSceneIn .26s cubic-bezier(.16,1,.3,1) both}
 
 /* ================================================================ */
-/* SATIRICAL MEME MODULES (阿伟罗今天进球了吗？ & 曼联今天换帅了吗？) */
+/* CINEMATIC SPORTS EDITORIAL: #cr7Stage & #utdStage (Strictly Scoped) */
 /* ================================================================ */
-.cr7-stage,.utd-stage{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
-.meme-scroll{flex:1;min-height:0;overflow-y:auto;padding:14px 44px 36px}
-.meme-in{max-width:1420px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:16px}
-.meme-cols{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;align-items:start}
-@media(max-width:1160px){.meme-cols{grid-template-columns:1fr}}
-.meme-panel{
-  background:rgba(6,18,16,.76);border:1px solid rgba(255,255,255,.11);border-radius:16px;
-  padding:16px 18px;backdrop-filter:blur(16px);box-shadow:0 12px 32px rgba(0,0,0,.38);
+@font-face{
+  font-family:"KYMSerif";
+  src:url("fonts/SourceHanSerifSC-Heavy.ttf") format("truetype");
+  font-weight:700 900;font-style:normal;font-display:swap;
 }
-.utd-stage .meme-panel{background:rgba(20,8,12,.78);border-color:rgba(248,113,113,.18)}
-.meme-phdr{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,.08)}
-.meme-phdr h3{margin:0;font-family:var(--font-display);font-size:21px;font-weight:400;color:#fff;letter-spacing:1px}
-.meme-tag{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}
-.meme-tag.cr7{background:rgba(250,204,21,.16);color:#fde047;border:1px solid rgba(250,204,21,.38)}
-.meme-tag.utd{background:rgba(239,68,68,.18);color:#fca5a5;border:1px solid rgba(239,68,68,.42)}
+@font-face{
+  font-family:"KYMSerif";
+  src:url("fonts/SourceHanSerifSC-Heavy.ttf") format("truetype");
+  font-weight:700 900;font-style:italic;font-display:swap;
+}
 
-/* CR7 Satirical Hero */
-.cr7-hero{
-  display:grid;grid-template-columns:280px minmax(0,1fr);gap:24px;align-items:center;
-  padding:20px 26px;border-radius:18px;position:relative;overflow:hidden;
-  background:linear-gradient(135deg,rgba(153,27,27,.46) 0%,rgba(6,78,59,.54) 55%,rgba(4,16,18,.88) 100%);
-  border:1px solid rgba(250,204,21,.32);box-shadow:0 18px 46px rgba(0,0,0,.52);
+#cr7Stage,#utdStage{
+  position:absolute;inset:0;width:100%;height:100%;
+  overflow:hidden;isolation:isolate;
+  container-type:size;
+  --ed-serif:"KYMSerif","Source Han Serif SC Heavy","Noto Serif SC","SimSun",Georgia,serif;
+  --ed-sans:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  --ed-latin:Georgia,"Times New Roman",serif;
 }
-.cr7-hero-art{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:260px}
-.cr7-age-badge{
-  position:absolute;top:0;left:50%;transform:translateX(-50%);z-index:4;white-space:nowrap;
-  padding:4px 12px;border-radius:999px;font-size:12px;font-weight:800;color:#101321;
-  background:linear-gradient(90deg,#fef08a,#facc15);box-shadow:0 6px 18px rgba(0,0,0,.45);
-}
-.cr7-cutout{
-  height:236px;width:auto;max-width:100%;object-fit:contain;object-position:bottom;
-  filter:drop-shadow(0 16px 28px rgba(0,0,0,.78));
-  -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 76%,transparent 100%);
-  mask-image:linear-gradient(180deg,#000 0%,#000 76%,transparent 100%);
-}
-.cr7-hero-body{display:flex;flex-direction:column;gap:10px;min-width:0}
-.cr7-title{margin:0;font-family:var(--font-display);font-size:clamp(32px,3vw,44px);font-weight:400;color:#fff;letter-spacing:1.6px;line-height:1.1}
-.cr7-verdict{font-size:21px;font-weight:800;color:#fde047;text-shadow:0 2px 14px rgba(250,204,21,.3)}
-.cr7-sub{margin:0;font-size:13.5px;color:rgba(226,232,240,.88);line-height:1.6}
-.cr7-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:4px}
-.cr7-kpi{
-  background:rgba(4,14,16,.66);border:1px solid rgba(255,255,255,.11);border-radius:12px;
-  padding:11px 14px;display:flex;flex-direction:column;gap:4px;
-}
-.cr7-kpi small{font-size:11.5px;color:#94a3b8}
-.cr7-kpi b{font-family:var(--font-num);font-style:italic;font-size:26px;font-weight:800;color:#fff;line-height:1.1}
-.cr7-kpi span{font-size:11.5px;color:#cbd5e1}
-.cr7-kpi.gold b{color:#fde047}
-.cr7-kpi.hot b{color:#fb7185}
-.cr7-prog{height:6px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:4px}
-.cr7-prog i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#ef4444,#facc15,#4ade80)}
 
-.cr7-mlist{display:flex;flex-direction:column;gap:7px;max-height:520px;overflow-y:auto;padding-right:4px}
-.cr7-mrow{
-  display:grid;grid-template-columns:116px 1fr 72px 1fr 66px;align-items:center;gap:10px;
-  padding:9px 12px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);
-  transition:all .16s;
+/* ---------- MODULE 1: CR7 千球执念 / THE OBSESSION ---------- */
+#cr7Stage{
+  --cr7-bg:#08090A;
+  --cr7-fg:#F3F1EA;
+  --cr7-sub:#9A9A9A;
+  --cr7-gold:#DDB87B;
+  background:var(--cr7-bg);color:var(--cr7-fg);font-family:var(--ed-sans);
 }
-.cr7-mrow.click{cursor:pointer}
-.cr7-mrow.click:hover{background:rgba(250,204,21,.1);border-color:rgba(250,204,21,.36);transform:translateX(3px)}
-.cr7-mmeta{display:flex;flex-direction:column;gap:2px;font-size:11.5px;color:#86efac}
-.cr7-mmeta small{color:#94a3b8;font-size:11px}
-.cr7-mteam{display:flex;align-items:center;gap:8px;min-width:0;font-size:13.5px;font-weight:600;color:#fff}
-.cr7-mteam.home{justify-content:flex-end;text-align:right}
-.cr7-mteam span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cr7-mteam img{width:24px;height:24px;object-fit:contain;flex:none}
-.cr7-msc{text-align:center;font-family:var(--font-num);font-style:italic;font-size:18px;font-weight:800;color:#fff;padding:2px 6px;border-radius:7px;background:rgba(0,0,0,.36)}
-.cr7-msc.win{color:#4ade80;border:1px solid rgba(74,222,128,.35)}
-.cr7-msc.pre{color:#fde047;font-size:15px}
-.cr7-mtag{text-align:right;font-size:11.5px;color:#94a3b8}
+#cr7Stage .cr7-canvas{
+  position:relative;width:100%;height:100%;overflow:hidden;
+  display:flex;flex-direction:column;justify-content:space-between;
+}
+#cr7Stage .cr7-bg-layer{
+  position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(ellipse 78% 58% at 50% 34%,rgba(195,195,202,.18) 0%,rgba(18,19,21,.46) 62%,rgba(7,8,9,.9) 100%),
+    linear-gradient(180deg,rgba(8,9,10,.32) 0%,transparent 20%,transparent 62%,rgba(8,9,10,.94) 86%,#08090A 100%),
+    url(assets/cr7/stadium.png) center 22%/cover no-repeat;
+  filter:grayscale(1) contrast(1.12) brightness(1.08);
+}
+#cr7Stage .cr7-mist-layer{
+  position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:
+    radial-gradient(ellipse 56% 36% at 50% 24%,rgba(255,255,255,.1),transparent 66%),
+    radial-gradient(ellipse 38% 28% at 8% 22%,rgba(255,255,255,.12),transparent 64%),
+    radial-gradient(ellipse 38% 28% at 92% 22%,rgba(255,255,255,.12),transparent 64%);
+}
+#cr7Stage .cr7-grain-layer{
+  position:absolute;inset:0;z-index:2;pointer-events:none;opacity:.04;
+  background-image:radial-gradient(rgba(255,255,255,.72) .65px,transparent .65px);
+  background-size:4px 4px;
+}
 
-.meme-nlist{display:flex;flex-direction:column;gap:8px;max-height:520px;overflow-y:auto;padding-right:4px}
-.meme-news-item{
-  padding:10px 12px;border-radius:11px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);
-  cursor:pointer;display:flex;flex-direction:column;gap:6px;transition:all .16s;
+/* Discreet borderless top-right utility toolbar (stays unobtrusive) */
+#cr7Stage .cr7-util-bar{
+  position:absolute;top:12px;right:22px;z-index:20;
+  display:flex;align-items:center;gap:12px;opacity:.46;
+  transition:opacity .22s ease;
 }
-.meme-news-item:hover{background:rgba(250,204,21,.1);border-color:rgba(250,204,21,.35);transform:translateX(2px)}
-.mn-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.mn-title{font-size:13.5px;font-weight:600;color:#f8fafc;line-height:1.45}
+#cr7Stage .cr7-util-bar:hover{opacity:1}
+#cr7Stage .cr7-util-meta{
+  font-size:11.5px;letter-spacing:.4px;color:rgba(243,241,234,.72);
+  padding-right:10px;border-right:1px solid rgba(255,255,255,.16);
+}
+#cr7Stage .cr7-util-bar button{
+  background:none;border:0;padding:2px 2px;cursor:pointer;
+  color:rgba(243,241,234,.82);font-family:var(--ed-sans);font-size:11.5px;letter-spacing:.6px;
+  transition:color .2s ease,transform .2s ease;
+}
+#cr7Stage .cr7-util-bar button:hover{color:var(--cr7-gold);transform:translateY(-1px)}
 
-/* Man Utd Giant Flip-Calendar Hero & Fun News Grid */
-.utd-hero{
-  display:grid;grid-template-columns:340px minmax(0,1fr);gap:22px;align-items:stretch;
+/* Upper Hero Stage */
+#cr7Stage .cr7-scene{
+  position:relative;z-index:5;flex:1;min-height:0;width:100%;
+  text-align:center;overflow:hidden;
 }
-@media(max-width:1100px){.utd-hero{grid-template-columns:1fr}}
-.utd-cal-card{
-  position:relative;display:flex;flex-direction:column;border-radius:20px;overflow:hidden;
-  background:#fffefa;color:#101321;border:4px solid #101321;
-  box-shadow:0 22px 52px rgba(0,0,0,.62),0 0 36px rgba(220,38,38,.32);
+#cr7Stage .cr7-ed-title{
+  position:relative;z-index:10;margin:0;padding-top:clamp(10px,1.7cqh,22px);
+  font-family:var(--ed-serif);font-style:italic;font-weight:700;
+  font-size:clamp(22px,min(2.3cqw,3.9cqh),44px);letter-spacing:.18em;
+  color:#F6F3EC;text-shadow:0 3px 18px rgba(0,0,0,.88);
 }
-.utd-cal-rings{
-  position:absolute;top:8px;left:0;right:0;display:flex;justify-content:space-evenly;z-index:3;pointer-events:none;
+#cr7Stage .cr7-ed-title::before,#cr7Stage .cr7-ed-title::after{
+  content:"";display:inline-block;width:clamp(56px,9.5cqw,185px);height:1px;
+  background:linear-gradient(90deg,transparent,rgba(243,241,234,.58));
+  vertical-align:middle;margin:0 clamp(14px,1.8cqw,32px);
 }
-.utd-cal-rings i{width:12px;height:24px;border-radius:999px;background:#e2e8f0;border:3px solid #101321;display:block}
-.utd-cal-top{
-  background:linear-gradient(135deg,#ef4444,#b91c1c);color:#fff;
-  padding:24px 18px 12px;display:flex;align-items:center;justify-content:space-between;
-  font-family:var(--font-display);font-size:21px;letter-spacing:1.4px;border-bottom:4px solid #101321;
-}
-.utd-cal-top small{font-family:var(--font-num);font-size:12px;font-weight:800;padding:2px 8px;border-radius:999px;background:#101321;color:#fde047}
-.utd-cal-mid{
-  flex:1;padding:18px 16px 14px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
-  background:linear-gradient(180deg,#fffefa 0%,#f8fafc 100%);
-}
-.utd-cal-lbl{font-size:14.5px;font-weight:700;color:#334155}
-.utd-cal-lbl b{color:#dc2626;font-size:17px}
-.utd-cal-days{
-  font-family:var(--font-num);font-style:italic;font-weight:900;font-size:108px;line-height:.92;
-  color:#101321;margin:6px 0 4px;display:flex;align-items:baseline;gap:6px;
-}
-.utd-cal-days small{font-family:var(--font-display);font-size:28px;font-style:normal;color:#dc2626}
-.utd-cal-clock{
-  font-family:var(--font-num);font-size:22px;font-weight:800;letter-spacing:2.4px;color:#b91c1c;
-  background:rgba(220,38,38,.09);padding:3px 14px;border-radius:999px;border:1.5px solid rgba(220,38,38,.28);
-}
-.utd-cal-foot{
-  padding:10px 16px;background:#f1f5f9;border-top:2px solid #e2e8f0;
-  display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#475569;font-weight:600;
-}
-.utd-date-edit{
-  position:relative;cursor:pointer;color:#dc2626;font-weight:700;padding:2px 8px;border-radius:6px;background:rgba(220,38,38,.1);
-}
-.utd-date-edit input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+#cr7Stage .cr7-ed-title::after{transform:scaleX(-1)}
 
-.utd-status-card{
-  display:flex;flex-direction:column;gap:12px;padding:20px 24px;border-radius:18px;
-  background:linear-gradient(145deg,rgba(127,29,29,.42) 0%,rgba(22,10,16,.86) 65%,rgba(12,8,14,.92) 100%);
-  border:1px solid rgba(248,113,113,.3);box-shadow:0 16px 42px rgba(0,0,0,.5);
+/* Giant brushed-silver metallic 1000 behind Ronaldo (~66% width) */
+#cr7Stage .cr7-giant-1000{
+  position:absolute;left:50%;top:clamp(6px,1.4cqh,26px);transform:translateX(-50%);
+  z-index:2;pointer-events:none;user-select:none;white-space:nowrap;
+  font-family:"Times New Roman","Georgia",serif;font-style:italic;font-weight:700;
+  font-size:clamp(220px,min(29cqw,52cqh),640px);line-height:.88;letter-spacing:-.04em;
+  color:transparent;
+  background:linear-gradient(180deg,rgba(245,243,238,.22) 0%,rgba(224,220,212,.11) 58%,rgba(255,255,255,.01) 100%);
+  -webkit-background-clip:text;background-clip:text;
+  -webkit-text-stroke:1px rgba(245,243,238,.18);
+  filter:drop-shadow(0 8px 24px rgba(0,0,0,.45));
 }
-.utd-title{margin:0;font-family:var(--font-display);font-size:clamp(32px,3vw,44px);font-weight:400;color:#fff;letter-spacing:1.6px;line-height:1.1}
-.utd-verdict{font-size:20px;font-weight:800;color:#fde047}
-.utd-verdict span{font-size:14.5px;color:#fecaca;font-weight:600}
-.utd-coach-row{
-  display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:12px;
-  background:rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.1);
-}
-.utd-coach-ava{width:54px;height:54px;border-radius:50%;object-fit:cover;object-position:top;border:2px solid #facc15;flex:none;background:#1e293b}
-.utd-coach-row b{display:block;font-size:15px;color:#fff;margin-bottom:3px}
-.utd-coach-row small{display:block;font-size:12.5px;color:#cbd5e1;line-height:1.45}
-.utd-stamp-badge{
-  margin-left:auto;flex:none;padding:6px 12px;border-radius:8px;transform:rotate(-8deg);
-  background:#fef08a;color:#dc2626;border:2.5px solid #dc2626;font-weight:900;font-size:13px;letter-spacing:1px;
-  box-shadow:0 6px 16px rgba(0,0,0,.4);
-}
-.utd-hist-lbl{font-size:12.5px;font-weight:700;color:#fca5a5;margin-top:2px}
-.utd-hist-row{display:flex;gap:8px;flex-wrap:wrap}
-.utd-hchip{
-  padding:6px 11px;border-radius:9px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);
-  display:flex;align-items:center;gap:7px;font-size:12.5px;color:#f1f5f9;
-}
-.utd-hchip span{color:#4ade80;font-weight:700;font-size:11.5px}
-.utd-hchip small{color:#94a3b8;font-size:11px}
 
-.utd-news-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}
-.utd-news-card{
-  display:flex;gap:12px;padding:11px 12px;border-radius:12px;cursor:pointer;
-  background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);transition:all .18s;
+/* Delicate handwritten obsession numbers SVG overlay */
+#cr7Stage .cr7-obsession-field{
+  position:absolute;inset:0;z-index:3;pointer-events:none;
 }
-.utd-news-card:hover{background:rgba(220,38,38,.16);border-color:rgba(248,113,113,.45);transform:translateY(-2px)}
-.utd-nimg{width:88px;height:66px;object-fit:cover;border-radius:8px;flex:none;background:#1e1b2e}
-.utd-nbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+#cr7Stage .cr7-obsession-field svg{width:100%;height:100%;display:block}
+
+/* The photograph and the breathing layer share one 1122 x 1402 frame. */
+#cr7Stage .cr7-hero-portrait{
+  position:absolute;left:50%;top:clamp(45px,7cqh,100px);transform:translateX(-50%);
+  z-index:6;pointer-events:none;user-select:none;
+  width:min(clamp(410px,46.5cqw,950px),71.8cqh);aspect-ratio:1122/1402;
+  filter:contrast(1.035) drop-shadow(0 0 21px rgba(230,230,235,.14));
+  mask-image:linear-gradient(#000 53%,rgba(0,0,0,.62) 68%,transparent 84%),
+             linear-gradient(90deg,transparent,#000 9% 88%,transparent);
+  mask-composite:intersect;
+}
+#cr7Stage .cr7-hero-img{
+  width:100%;height:100%;display:block;object-fit:fill;
+  filter:grayscale(1) contrast(1.05);
+}
+
+/* 6 Career Club Crests (Larger brushed silver-grey glass, zero boxes) */
+#cr7Stage .cr7-crests{
+  position:absolute;top:43.5%;transform:translateY(-50%);z-index:8;
+  width:min(32%,600px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  align-items:start;gap:clamp(6px,1.1cqw,22px);
+}
+#cr7Stage .cr7-crests-left{left:clamp(18px,3.5cqw,68px)}
+#cr7Stage .cr7-crests-right{right:clamp(18px,3.5cqw,68px)}
+#cr7Stage .cr7-crest{
+  background:none;border:0;padding:4px 2px;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;gap:clamp(7px,.9cqh,13px);
+  color:rgba(243,241,234,.78);
+  transition:transform .24s cubic-bezier(.16,1,.3,1),color .22s ease;
+}
+#cr7Stage .cr7-crest img{
+  width:clamp(68px,min(7.5cqw,13.2cqh),148px);
+  height:clamp(68px,min(7.5cqw,13.2cqh),148px);
+  object-fit:contain;display:block;
+  filter:grayscale(1) contrast(1.24) brightness(1.08) drop-shadow(0 8px 18px rgba(0,0,0,.88)) drop-shadow(0 0 10px rgba(255,255,255,.11));
+  opacity:.92;
+  transition:transform .24s cubic-bezier(.16,1,.3,1),filter .24s ease,opacity .22s ease;
+}
+#cr7Stage .cr7-crest span{
+  font-family:var(--ed-latin);
+  font-size:clamp(9.5px,min(.78cqw,1.3cqh),15px);
+  line-height:1.34;letter-spacing:.14em;text-transform:uppercase;
+  text-shadow:0 2px 10px rgba(0,0,0,.95);
+}
+#cr7Stage .cr7-crest:hover{transform:translateY(-4px);color:var(--cr7-gold)}
+#cr7Stage .cr7-crest:hover img{
+  transform:scale(1.09);opacity:1;
+  filter:grayscale(.18) contrast(1.15) brightness(1.12) drop-shadow(0 12px 22px rgba(0,0,0,.9)) drop-shadow(0 0 14px rgba(221,184,123,.28));
+}
+
+/* Core Goal Counter centered over Ronaldo's chest */
+#cr7Stage .cr7-counter{
+  position:absolute;left:0;right:0;bottom:clamp(6px,1.6cqh,22px);z-index:10;
+  padding:clamp(8px,1.1cqh,15px) 0 clamp(4px,.7cqh,10px);
+  background:radial-gradient(ellipse 48% 82% at 50% 56%,rgba(8,9,10,.76) 0%,rgba(8,9,10,.36) 56%,transparent 76%);
+  text-shadow:0 3px 16px rgba(0,0,0,.96);
+}
+#cr7Stage .cr7-latin{
+  font-family:var(--ed-latin);
+  font-size:clamp(11px,min(.98cqw,1.68cqh),19px);
+  letter-spacing:.54em;color:rgba(243,241,234,.86);
+}
+#cr7Stage .cr7-goal-label{
+  margin-top:clamp(4px,.65cqh,9px);
+  font-family:var(--ed-sans);font-weight:500;
+  font-size:clamp(13px,min(1.1cqw,1.9cqh),21px);
+  letter-spacing:.22em;color:rgba(243,241,234,.92);
+}
+#cr7Stage .cr7-goal-label::before,#cr7Stage .cr7-goal-label::after{
+  content:"";display:inline-block;width:clamp(34px,6cqw,120px);height:1px;
+  background:linear-gradient(90deg,transparent,rgba(243,241,234,.44));
+  vertical-align:middle;margin:0 clamp(10px,1.2cqw,22px);
+}
+#cr7Stage .cr7-goal-label::after{transform:scaleX(-1)}
+#cr7Stage .cr7-goal-amount{
+  display:flex;align-items:baseline;justify-content:center;gap:clamp(6px,.75cqw,14px);
+  margin-top:clamp(2px,.35cqh,6px);
+}
+#cr7Stage .cr7-goal-amount strong{
+  font-family:"Georgia","Times New Roman",serif;font-style:italic;font-weight:900;
+  font-size:clamp(62px,min(7.1cqw,12.4cqh),144px);line-height:.9;letter-spacing:.01em;
+  color:#FFFBF0;
+  text-shadow:0 8px 28px rgba(0,0,0,.92),0 1px 0 rgba(255,255,255,.35);
+}
+#cr7Stage .cr7-goal-slash{
+  font-family:var(--ed-latin);font-style:italic;font-weight:400;
+  font-size:clamp(26px,min(2.7cqw,4.8cqh),54px);color:rgba(221,184,123,.78);
+}
+#cr7Stage .cr7-goal-target{
+  font-family:var(--ed-latin);font-style:italic;font-weight:700;
+  font-size:clamp(30px,min(3.2cqw,5.6cqh),66px);line-height:1;
+  color:var(--cr7-gold);
+}
+#cr7Stage .cr7-track{
+  width:min(71%,1320px);height:clamp(3px,.26cqw,5px);
+  background:rgba(255,255,255,.15);margin:clamp(8px,1.1cqh,16px) auto clamp(10px,1.3cqh,18px);
+  position:relative;border-radius:999px;
+}
+#cr7Stage .cr7-track::after{
+  content:"";position:absolute;left:0;top:calc(100% + 2px);width:100%;height:clamp(5px,.48cqw,9px);
+  background:repeating-linear-gradient(90deg,rgba(243,241,234,.28) 0 1px,transparent 1px 1.25%);
+  pointer-events:none;
+}
+#cr7Stage .cr7-track i{
+  display:block;height:100%;border-radius:999px;position:relative;
+  background:linear-gradient(90deg,rgba(221,184,123,.58),var(--cr7-gold) 80%,#FFF6DC 100%);
+  box-shadow:0 0 14px rgba(221,184,123,.48);
+  transition:width .7s cubic-bezier(.16,1,.3,1);
+}
+#cr7Stage .cr7-track i::after{
+  content:"";position:absolute;right:0;top:50%;transform:translate(50%,-50%);
+  width:clamp(8px,.6cqw,12px);height:clamp(8px,.6cqw,12px);border-radius:50%;
+  background:#fff;box-shadow:0 0 16px 4px rgba(237,202,138,.9);
+}
+#cr7Stage .cr7-delta{
+  font-family:var(--ed-sans);font-weight:400;
+  font-size:clamp(13.5px,min(1.16cqw,2cqh),22px);
+  letter-spacing:.18em;color:rgba(243,241,234,.9);
+}
+#cr7Stage .cr7-delta::before,#cr7Stage .cr7-delta::after{
+  content:"";display:inline-block;width:clamp(30px,5.2cqw,102px);height:1px;
+  background:linear-gradient(90deg,transparent,rgba(243,241,234,.38));
+  vertical-align:middle;margin:0 clamp(10px,1.2cqw,20px);
+}
+#cr7Stage .cr7-delta::after{transform:scaleX(-1)}
+#cr7Stage .cr7-delta em{
+  font-family:var(--ed-latin);font-style:italic;font-weight:700;
+  font-size:1.38em;color:var(--cr7-gold);margin:0 4px;
+}
+
+/* Compact Bottom Frosted Glass Bar (16-18% height) */
+#cr7Stage .cr7-footer{
+  position:relative;z-index:12;flex:none;
+  margin:0 clamp(14px,1.4cqw,28px) clamp(10px,1.1cqh,18px);
+  height:clamp(126px,17.2cqh,196px);
+  display:grid;grid-template-columns:1fr 1fr;
+  background:linear-gradient(155deg,rgba(255,255,255,.055),rgba(12,13,15,.8));
+  border:1px solid rgba(255,255,255,.11);border-radius:10px;
+  backdrop-filter:blur(14px);box-shadow:0 12px 32px rgba(0,0,0,.58);
+  overflow:hidden;
+}
+#cr7Stage .cr7-fcol{
+  padding:clamp(9px,1.15cqh,16px) clamp(20px,3.6cqw,64px);
+  display:flex;flex-direction:column;min-width:0;overflow:hidden;
+}
+#cr7Stage .cr7-fcol-news{border-left:1px solid rgba(255,255,255,.11)}
+#cr7Stage .cr7-fhdr{
+  display:flex;align-items:center;gap:9px;margin-bottom:clamp(5px,.7cqh,10px);
+}
+#cr7Stage .cr7-fico{width:17px;height:17px;color:rgba(243,241,234,.75);flex:none}
+#cr7Stage .cr7-fhdr h2{
+  margin:0;font-family:var(--ed-sans);font-weight:600;
+  font-size:clamp(14px,min(1.16cqw,2cqh),20px);letter-spacing:.08em;color:var(--cr7-fg);
+}
+#cr7Stage .cr7-fix-list,#cr7Stage .cr7-news-list{
+  flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0;
+}
+#cr7Stage .cr7-fix-row{
+  display:grid;grid-template-columns:13% 21% minmax(0,1fr) 10% minmax(0,1fr);align-items:center;gap:6px;
+  padding:clamp(4px,.48cqh,8px) 4px;border-top:1px solid rgba(255,255,255,.08);
+  font-size:clamp(12px,min(.92cqw,1.58cqh),16px);font-variant-numeric:tabular-nums;
+  color:rgba(243,241,234,.86);transition:background .18s ease,color .18s ease,transform .18s ease;
+}
+#cr7Stage .cr7-fix-row.click{cursor:pointer}
+#cr7Stage .cr7-fix-row.click:hover{background:rgba(221,184,123,.08);color:var(--cr7-gold);transform:translateX(3px)}
+#cr7Stage .cr7-fix-dt{color:rgba(243,241,234,.82);font-weight:500}
+#cr7Stage .cr7-fix-comp{color:var(--cr7-sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cr7Stage .cr7-fix-home,#cr7Stage .cr7-fix-away{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cr7Stage .cr7-fix-vs{text-align:center;color:var(--cr7-sub);font-size:.9em}
+#cr7Stage .cr7-news-row{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:clamp(5px,.58cqh,9px) 4px;border-top:1px solid rgba(255,255,255,.08);
+  font-size:clamp(12.5px,min(.98cqw,1.68cqh),17px);color:rgba(243,241,234,.88);
+  transition:background .18s ease,color .18s ease,transform .18s ease;
+}
+#cr7Stage .cr7-news-row.click{cursor:pointer}
+#cr7Stage .cr7-news-row.click:hover{background:rgba(221,184,123,.08);color:var(--cr7-gold);transform:translateX(3px)}
+#cr7Stage .cr7-news-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cr7Stage .cr7-news-arr{flex:none;color:rgba(243,241,234,.62)}
+#cr7Stage .cr7-news-row.click:hover .cr7-news-arr{color:var(--cr7-gold)}
+#cr7Stage .cr7-empty-row{font-size:12.5px;color:var(--cr7-sub);padding:10px 4px}
+
+
+/* ---------- MODULE 2: MAN UTD 老特拉福德的诅咒 (Round-2 Concept Restoration + Live Rain + Mechanical Calendar) ---------- */
+#utdStage{
+  --utd-bg:#0C0809;
+  --utd-deep:#6B1117;
+  --utd-red:#C62E35;
+  --utd-gold:#D8B78A;
+  --utd-fg:#F5F0EA;
+  background:var(--utd-bg);color:var(--utd-fg);font-family:var(--ed-sans);
+}
+#utdStage .utd-canvas{
+  position:relative;width:100%;height:100%;overflow:hidden;
+}
+/* 1. Stadium backdrop: reduced black crush so crimson lower stands & both floodlights illuminate the rain */
+#utdStage .utd-bg-layer{
+  position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:
+    linear-gradient(180deg,rgba(12,7,8,.42) 0%,rgba(12,7,8,.10) 32%,rgba(12,7,8,.16) 68%,rgba(10,6,7,.48) 100%),
+    radial-gradient(ellipse 72% 62% at 50% 42%,rgba(142,24,30,.14) 0%,rgba(12,8,9,.32) 66%,rgba(8,5,6,.55) 100%),
+    url(assets/utd/old-trafford.png) center/cover no-repeat;
+  filter:contrast(1.04) brightness(1.14);
+}
+/* 2. Soft dark-red atmospheric aura behind Pochettino's shoulders (avoids face) */
+#utdStage .utd-shoulder-glow{
+  position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);z-index:1;pointer-events:none;
+  width:clamp(420px,52cqw,980px);height:clamp(280px,50cqh,540px);
+  background:
+    radial-gradient(ellipse 46% 36% at 32% 58%,rgba(165,24,32,.34),transparent 68%),
+    radial-gradient(ellipse 46% 36% at 68% 58%,rgba(165,24,32,.34),transparent 68%),
+    radial-gradient(ellipse 52% 40% at 50% 62%,rgba(107,17,23,.28),transparent 72%);
+}
+/* 3. Centered subtle dark-crimson Man Utd crest watermark along Pochettino's axis (~680px wide at 1080p, Y=44%) */
+#utdStage .utd-watermark{
+  --utd-alpha:.085;
+  position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:1;
+  pointer-events:none;user-select:none;
+  width:clamp(390px,min(36.5cqw,65cqh),735px);height:auto;
+  filter:grayscale(.82) sepia(.75) saturate(2.8) hue-rotate(-36deg) brightness(.72);
+  opacity:var(--utd-alpha);mix-blend-mode:screen;
+}
+/* 4. Larger, clearer brooding Ferguson silhouette in top-left, feathered cleanly away from left manager names */
+#utdStage .utd-ferguson{
+  --utd-alpha:.28;
+  position:absolute;top:.5%;left:9.5%;z-index:2;pointer-events:none;user-select:none;
+  width:clamp(240px,min(26cqw,47cqh),525px);height:auto;
+  filter:grayscale(1) blur(.4px) brightness(.96) contrast(1.1);
+  opacity:var(--utd-alpha);
+  -webkit-mask-image:radial-gradient(ellipse 68% 72% at 48% 40%,#000 34%,rgba(0,0,0,.6) 62%,transparent 88%);
+  mask-image:radial-gradient(ellipse 68% 72% at 48% 40%,#000 34%,rgba(0,0,0,.6) 62%,transparent 88%);
+}
+/* 5. Real animated background rain layer (KymAtmosphere.rain canvas mounted behind figures & cards) */
+#utdStage .utd-rain-layer{
+  position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;
+}
+
+/* Ultra-discreet top-right utility toolbar */
+#utdStage .utd-util-bar{
+  position:absolute;top:12px;right:22px;z-index:20;
+  display:flex;align-items:center;gap:12px;opacity:.46;
+  transition:opacity .22s ease;
+}
+#utdStage .utd-util-bar:hover{opacity:1}
+#utdStage .utd-util-bar button{
+  background:none;border:0;padding:2px 2px;cursor:pointer;
+  color:rgba(245,240,234,.84);font-family:var(--ed-sans);font-size:11.5px;letter-spacing:.6px;
+  transition:color .2s ease,transform .2s ease;
+}
+#utdStage .utd-util-bar button:hover{color:var(--utd-gold);transform:translateY(-1px)}
+
+/* Top-Center Editorial Header (Warm ivory-white heavy bold sans ~56-66px at 1080p) */
+#utdStage .utd-ed-hdr{
+  position:relative;z-index:10;text-align:center;
+  padding-top:clamp(10px,1.6cqh,20px);pointer-events:none;
+}
+#utdStage .utd-eyebrow{
+  font-family:var(--ed-latin);
+  font-size:clamp(11px,min(.94cqw,1.6cqh),18px);letter-spacing:.46em;
+  color:var(--utd-gold);text-shadow:0 2px 12px rgba(0,0,0,.9);
+}
+#utdStage .utd-eyebrow::before,#utdStage .utd-eyebrow::after{
+  content:"";display:inline-block;width:clamp(36px,5.8cqw,116px);height:1px;
+  background:linear-gradient(90deg,transparent,rgba(216,183,138,.66));
+  vertical-align:middle;margin:0 clamp(10px,1.2cqw,20px);
+}
+#utdStage .utd-eyebrow::after{transform:scaleX(-1)}
+#utdStage .utd-ed-title{
+  margin:clamp(4px,.55cqh,8px) 0 0;
+  font-family:var(--ed-sans);font-weight:900;
+  font-size:clamp(32px,min(3.25cqw,5.7cqh),66px);letter-spacing:.08em;
+  color:#F6F0E4;text-shadow:0 4px 24px rgba(0,0,0,.92);
+}
+#utdStage .utd-status-line{
+  display:inline-flex;align-items:center;gap:8px;
+  margin-top:clamp(4px,.65cqh,9px);
+  font-family:var(--ed-sans);font-weight:600;
+  font-size:clamp(13px,min(1.14cqw,1.98cqh),22px);letter-spacing:.26em;
+  color:var(--utd-gold);text-shadow:0 2px 12px rgba(0,0,0,.92);
+}
+#utdStage .utd-status-dot{
+  width:clamp(7px,.56cqw,10px);height:clamp(7px,.56cqw,10px);border-radius:50%;
+  background:#FF3B30;box-shadow:0 0 10px rgba(255,59,48,.9);display:inline-block;
+}
+
+/* Central Hero Pochettino (scaled down ~13% so head clears status line & nameplate sits cleanly on coat) */
+#utdStage .utd-hero-portrait{
+  position:absolute;left:50%;top:clamp(92px,16.5cqh,245px);transform:translateX(-50%);
+  z-index:6;pointer-events:none;user-select:none;
+  width:clamp(335px,min(39.2cqw,67.5cqh),1080px);height:auto;max-height:76%;
+  object-fit:contain;object-position:top center;
+  filter:contrast(1.05) drop-shadow(0 -2px 24px rgba(198,46,53,.42));
+  -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 72%,transparent 99%);
+  mask-image:linear-gradient(180deg,#000 0%,#000 72%,transparent 99%);
+}
+#utdStage .utd-manager-name{
+  position:absolute;left:50%;top:57.6%;transform:translateX(-50%);
+  z-index:11;text-align:center;pointer-events:none;
+  text-shadow:0 4px 20px rgba(0,0,0,.96),0 0 26px rgba(0,0,0,.88);
+}
+#utdStage .utd-mn-cn{
+  font-family:var(--ed-sans);font-style:italic;font-weight:900;
+  font-size:clamp(24px,min(2.65cqw,4.6cqh),54px);letter-spacing:.1em;color:#FBF6EE;line-height:1.02;
+}
+#utdStage .utd-mn-en{
+  margin-top:3px;font-family:var(--ed-latin);
+  font-size:clamp(9px,min(.74cqw,1.28cqh),15px);letter-spacing:.38em;color:rgba(245,240,234,.84);
+}
+
+/* Flanking 6 Past Managers — Frosted Glass Cards (::before glass surface + breakout portraits overflowing top edge!) */
+#utdStage .utd-rank{
+  position:absolute;top:10.5%;bottom:9.5%;z-index:8;
+  width:min(30.4%,575px);
+  display:flex;flex-direction:column;justify-content:space-between;
+}
+#utdStage .utd-rank-left{left:clamp(16px,2.2cqw,44px)}
+#utdStage .utd-rank-right{right:clamp(16px,2.2cqw,44px)}
+#utdStage .utd-rank-hdr{
+  margin:0 0 clamp(14px,2cqh,26px);
+  font-family:var(--ed-sans);font-weight:700;
+  font-size:clamp(15px,min(1.42cqw,2.45cqh),27px);letter-spacing:.1em;
+  color:#E2BE88;text-shadow:0 2px 14px rgba(0,0,0,.92);
+  display:flex;align-items:baseline;gap:clamp(8px,.7cqw,14px);
+}
+#utdStage .utd-rank-hdr em{
+  font-family:var(--ed-latin);font-style:italic;font-weight:400;
+  font-size:.76em;letter-spacing:.08em;color:rgba(226,190,136,.78);
+}
+#utdStage .utd-rank-right .utd-rank-hdr{justify-content:flex-end}
+
+#utdStage .utd-coach-card{
+  position:relative;height:26.2%;overflow:visible;z-index:1;
+  display:flex;align-items:center;gap:clamp(10px,1cqw,20px);
+  padding:clamp(8px,1cqh,14px) clamp(14px,1.4cqw,26px);
+  transition:transform .24s cubic-bezier(.16,1,.3,1);
+}
+/* Glass backdrop rendered on ::before so portraits break cleanly above the top edge (24-36px) */
+#utdStage .utd-coach-card::before{
+  content:"";position:absolute;inset:0;z-index:-1;
+  border-radius:16px;
+  background:rgba(40,28,28,.45);
+  border:1px solid rgba(226,204,190,.22);
+  backdrop-filter:blur(14px);
+  box-shadow:0 12px 30px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.08);
+  transition:border-color .22s ease,background .22s ease;
+}
+#utdStage .utd-rank-right .utd-coach-card{flex-direction:row-reverse}
+#utdStage .utd-coach-card:hover{transform:translateY(-3px)}
+#utdStage .utd-coach-card:hover::before{
+  border-color:rgba(216,183,138,.48);
+  background:rgba(58,32,32,.56);
+}
+#utdStage .utd-coach-img{
+  width:clamp(124px,min(13.6cqw,22.8cqh),262px);
+  height:calc(100% + clamp(24px,3.1cqh,36px));
+  align-self:flex-end;flex:none;
+  margin-left:clamp(-16px,-1.1cqw,-8px);
+  margin-bottom:clamp(-14px,-1cqh,-8px);
+  object-fit:contain;object-position:bottom center;
+  filter:drop-shadow(0 8px 18px rgba(0,0,0,.85));
+  transition:transform .24s cubic-bezier(.16,1,.3,1),filter .22s ease;
+}
+#utdStage .utd-rank-right .utd-coach-img{
+  margin-left:0;margin-right:clamp(-16px,-1.1cqw,-8px);
+}
+#utdStage .utd-coach-card:hover .utd-coach-img{
+  transform:scale(1.035) translateY(-2px);
+  filter:brightness(1.06) drop-shadow(0 12px 22px rgba(0,0,0,.9));
+}
+#utdStage .utd-coach-info{
+  flex:1;min-width:0;display:flex;flex-direction:column;gap:clamp(4px,.55cqh,8px);
+  text-align:left;
+  text-shadow:0 2px 12px rgba(0,0,0,.92);
+}
+#utdStage .utd-rank-right .utd-coach-info{text-align:right;align-items:flex-end}
+#utdStage .utd-coach-top{display:flex;align-items:baseline;gap:clamp(7px,.58cqw,12px)}
+#utdStage .utd-coach-top em{
+  font-family:var(--ed-latin);font-style:italic;font-weight:400;
+  font-size:clamp(21px,min(2.25cqw,3.7cqh),43px);line-height:1;color:var(--utd-gold);
+}
+#utdStage .utd-coach-top h4{
+  margin:0;font-family:var(--ed-sans);font-size:clamp(16px,min(1.54cqw,2.5cqh),29px);font-weight:700;
+  color:#FFFFFF;letter-spacing:.04em;white-space:nowrap;
+}
+#utdStage .utd-coach-dates{
+  font-family:var(--ed-sans);font-variant-numeric:tabular-nums;
+  font-size:clamp(10.5px,min(.88cqw,1.46cqh),15.5px);color:rgba(218,206,198,.7);
+  white-space:nowrap;letter-spacing:.03em;
+}
+#utdStage .utd-coach-stats{
+  display:flex;align-items:baseline;gap:clamp(5px,.46cqw,9px);flex-wrap:nowrap;
+  font-family:var(--ed-sans);font-size:clamp(11px,min(.9cqw,1.5cqh),16px);
+  color:rgba(245,240,234,.86);font-variant-numeric:tabular-nums;
+}
+#utdStage .utd-coach-stats strong{
+  font-family:var(--ed-sans);font-weight:900;
+  font-size:clamp(16px,min(1.48cqw,2.45cqh),28px);color:#FFFFFF;
+}
+#utdStage .utd-coach-stats .utd-u{font-size:.94em;color:rgba(245,240,234,.92);font-weight:600}
+#utdStage .utd-coach-stats .utd-yr{font-size:.9em;color:rgba(218,206,198,.72)}
+#utdStage .utd-coach-stats .utd-sep{font-style:normal;color:rgba(255,255,255,.24)}
+#utdStage .utd-cups{display:inline-flex;align-items:center;gap:3px;color:var(--utd-gold);font-weight:700}
+#utdStage .utd-cup-ico{width:14px;height:14px;color:var(--utd-gold);flex:none}
+
+/* Photorealistic Mechanical Flip Calendar using assets/utd/calendar.png (1672x941) */
+#utdStage .utd-calendar{
+  position:absolute;left:50%;bottom:clamp(52px,5.9cqh,88px);transform:translateX(-50%);
+  z-index:12;width:clamp(310px,min(28cqw,50cqh),720px);aspect-ratio:1672/941;
+  container-type:inline-size;
+  background:url(assets/utd/calendar.png) center/contain no-repeat;
+  filter:drop-shadow(0 18px 34px rgba(0,0,0,.78));
+  color:#FFF0D7;text-shadow:0 3px 6px rgba(0,0,0,.92);
+}
+#utdStage .utd-cal-title,#utdStage .utd-cal-unit,#utdStage .utd-cal-clock,#utdStage .utd-cal-start{
+  position:absolute;transform:translate(-50%,-50%);white-space:nowrap;
+}
+#utdStage .utd-cal-title{
+  left:50%;top:17.2%;font-family:var(--ed-sans);font-weight:700;
+  font-size:4.35cqw;letter-spacing:.1em;color:#FFF4E0;
+}
+#utdStage .utd-cal-digits{position:absolute;inset:0;pointer-events:none}
+#utdStage .utd-cal-num{
+  position:absolute;top:50.6%;transform:translate(-50%,-50%);
+  font:900 20.6cqw/1 Impact,"Arial Black",var(--font-num),sans-serif;
+  color:#FFF2DC;font-variant-numeric:tabular-nums;
+}
+#utdStage .utd-cal-d1{left:32%}
+#utdStage .utd-cal-d2{left:63.1%}
+#utdStage .utd-cal-num.flipping{animation:utdDigitFlip .54s cubic-bezier(.16,1,.3,1)}
+#utdStage .utd-cal-seam{
+  position:absolute;left:46.8%;top:50.9%;transform:translate(-50%,-50%);
+  width:60.8%;height:.42%;background:#090707;box-shadow:0 1px 0 rgba(255,255,255,.08);
+}
+/* Adaptive 3-digit / 4-digit mechanical split-flap overlay (100..9999 days, preserving red leather & rings!) */
+#utdStage .utd-cal-multi{
+  position:absolute;left:47.2%;top:50.5%;transform:translate(-50%,-50%);
+  width:64.6%;height:45.6%;display:flex;align-items:stretch;justify-content:center;gap:1.5cqw;
+  padding:1.1cqw 1.2cqw;border-radius:1.8cqw;background:#141211;
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.85);
+}
+#utdStage .utd-mflap{
+  position:relative;flex:1;display:flex;align-items:center;justify-content:center;
+  border-radius:1.4cqw;font-style:normal;
+  background:linear-gradient(180deg,#393532 0%,#1f1c19 48.5%,#070606 49.4%,#070606 51.2%,#171512 52%,#2e2a26 100%);
+  border:1px solid rgba(255,255,255,.12);
+  box-shadow:0 4px 10px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.12);
+}
+#utdStage .utd-mflap::after{
+  content:"";position:absolute;left:0;right:0;top:50%;height:1.5px;background:#080606;
+}
+#utdStage .utd-cal-multi.d3 .utd-mflap span{
+  font:900 17.5cqw/1 Impact,"Arial Black",var(--font-num),sans-serif;color:#FFF2DC;
+}
+#utdStage .utd-cal-multi.d4 .utd-mflap span{
+  font:900 13.6cqw/1 Impact,"Arial Black",var(--font-num),sans-serif;color:#FFF2DC;
+}
+#utdStage .utd-mflap.flipping{animation:utdFlapFlip .54s cubic-bezier(.16,1,.3,1)}
+
+#utdStage .utd-cal-unit{
+  left:86%;top:62%;font-family:var(--ed-sans);font-weight:700;
+  font-size:7.4cqw;color:#FFF2DC;
+}
+#utdStage .utd-cal-clock{
+  left:50%;top:81.5%;font:700 4.35cqw/1 Consolas,"Cascadia Mono",monospace;
+  letter-spacing:.16em;color:#F8E9D0;font-variant-numeric:tabular-nums;
+}
+#utdStage .utd-cal-start{
+  left:50%;top:91.6%;display:inline-flex;align-items:center;gap:1.6cqw;
+  font-family:var(--ed-sans);font-size:2.9cqw;color:rgba(248,238,224,.82);
+}
+#utdStage .utd-start-picker{
+  position:relative;cursor:pointer;display:inline-flex;align-items:center;
+  padding:.3cqw 1cqw;border-radius:.8cqw;border:1px solid transparent;
+  transition:border-color .2s ease,background .2s ease,color .2s ease;
+}
+#utdStage .utd-start-picker b{
+  font-family:var(--ed-sans);font-weight:600;color:#FFF2DC;
+  font-variant-numeric:tabular-nums;
+}
+#utdStage .utd-start-picker:hover{
+  border-color:rgba(216,183,138,.48);background:rgba(216,183,138,.12);
+}
+#utdStage .utd-start-picker:hover b{color:var(--utd-gold)}
+#utdStage .utd-start-picker input{
+  position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;
+}
+
+/* Bottom Horizontal Man Utd News Bar (~54px) */
+#utdStage .utd-ticker{
+  position:absolute;left:0;right:0;bottom:0;z-index:15;
+  height:clamp(44px,5.1cqh,58px);padding:0 clamp(18px,3cqw,56px);
+  display:flex;align-items:center;gap:14px;
+  background:linear-gradient(180deg,rgba(16,9,10,.82),rgba(10,6,7,.95));
+  border-top:1px solid rgba(255,255,255,.12);backdrop-filter:blur(12px);
+}
+#utdStage .utd-ticker-badge{
+  display:inline-flex;align-items:center;gap:7px;flex:none;
+  font-family:var(--ed-sans);font-weight:700;font-size:clamp(12.5px,min(1cqw,1.7cqh),18px);
+  letter-spacing:.08em;color:#FFFFFF;
+}
+#utdStage .utd-ticker-badge svg{width:18px;height:18px;color:var(--utd-red);flex:none}
+#utdStage .utd-ticker-div{width:1px;height:18px;background:rgba(255,255,255,.18);flex:none}
+#utdStage .utd-ticker-slot{flex:1;min-width:0;display:flex;align-items:center}
+#utdStage .utd-ticker-btn{
+  background:none;border:0;padding:4px 0;width:100%;cursor:pointer;
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  text-align:left;color:rgba(245,240,234,.92);font-family:var(--ed-sans);
+  transition:color .2s ease;
+}
+#utdStage .utd-ticker-btn:hover{color:var(--utd-gold)}
+#utdStage .utd-ticker-text{
+  font-size:clamp(13px,min(1cqw,1.7cqh),18px);letter-spacing:.04em;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#utdStage .utd-ticker-tm{flex:none;font-size:11.5px;color:rgba(245,240,234,.46)}
+#utdStage .utd-ticker-nav{display:flex;align-items:center;gap:4px;flex:none}
+#utdStage .utd-ticker-nav button{
+  width:26px;height:26px;border-radius:6px;background:rgba(255,255,255,.05);
+  border:1px solid rgba(255,255,255,.1);color:rgba(245,240,234,.75);
+  font-size:16px;line-height:1;cursor:pointer;
+  transition:background .18s ease,color .18s ease,border-color .18s ease;
+}
+#utdStage .utd-ticker-nav button:hover{
+  background:rgba(198,46,53,.24);border-color:rgba(198,46,53,.52);color:#fff;
+}
+
+/* Staged 5-Phase Entrance Choreography (transform & opacity only, 600-950ms) */
+@keyframes edFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes utdSoftIn{from{opacity:0}to{opacity:var(--utd-alpha)}}
+@keyframes edPortraitIn{
+  from{opacity:0;transform:translateX(-50%) translateY(18px) scale(.985)}
+  to{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}
+}
+@keyframes edRiseIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes edCenterRiseIn{
+  from{opacity:0;transform:translateX(-50%) translateY(14px)}
+  to{opacity:1;transform:translateX(-50%) translateY(0)}
+}
+@keyframes utdFlapFlip{
+  0%{transform:perspective(360px) rotateX(-72deg);opacity:.55}
+  100%{transform:perspective(360px) rotateX(0deg);opacity:1}
+}
+@keyframes utdDigitFlip{
+  0%{transform:translate(-50%,-50%) perspective(360px) rotateX(-72deg);opacity:.5}
+  100%{transform:translate(-50%,-50%) perspective(360px) rotateX(0deg);opacity:1}
+}
+/* The screen is already visible during SevenMotion's wipe. Never fade it
+   back to black. Let the accents settle around the unscaled portrait. */
+@keyframes cr7Haze{
+  from{transform:translate3d(-1.2%,0,0);opacity:.58}
+  to{transform:translate3d(1.2%,.9%,0);opacity:1}
+}
+@keyframes cr7Ink{
+  from{transform:translate3d(0,-2px,0);opacity:.79}
+  to{transform:translate3d(0,3px,0);opacity:.98}
+}
+@keyframes cr7BadgeLight{
+  0%,100%{opacity:.92}
+  46%{opacity:1;transform:translateY(-3px) scale(1.028)}
+}
+@keyframes cr7GoalLight{
+  from{opacity:0;transform:scale(.5)}
+  28%{opacity:.94}
+  to{opacity:0;transform:scale(1.4)}
+}
+#cr7Stage .cr7-track i::before{
+  content:"";position:absolute;right:-42px;top:calc(50% - 12px);
+  width:84px;height:24px;pointer-events:none;opacity:0;
+  background:radial-gradient(ellipse,#fff9dc 0%,rgba(250,208,133,.55) 17%,transparent 68%);
+}
+@media(prefers-reduced-motion:no-preference){
+  #cr7Stage .cr7-mist-layer{animation:cr7Haze 9s ease-in-out alternate infinite}
+  #cr7Stage .cr7-obsession-field{animation:cr7Ink 7.7s ease-in-out alternate infinite}
+  #cr7Stage.ed-reveal .cr7-crest img{animation:cr7BadgeLight .62s ease-out var(--delay,.08s)}
+  #cr7Stage .cr7-crest:nth-child(2){--delay:.15s}
+  #cr7Stage .cr7-crests-left .cr7-crest:first-child,
+  #cr7Stage .cr7-crests-right .cr7-crest:last-child{--delay:.22s}
+  #cr7Stage.ed-reveal .cr7-track i::before{animation:cr7GoalLight 1.05s ease-out .34s}
+}
+@media(prefers-reduced-motion:reduce){
+  #cr7Stage.scene-enter,#cr7Stage .cr7-crest,#cr7Stage .cr7-crest img,#cr7Stage .cr7-track i{
+    animation:none;transition:none
+  }
+}
+
+#utdStage.ed-reveal .utd-bg-layer{animation:edFadeIn .55s ease both}
+#utdStage.ed-reveal :is(.utd-ferguson,.utd-watermark){animation:utdSoftIn .65s ease .12s both}
+#utdStage.ed-reveal .utd-hero-portrait{animation:edPortraitIn .68s cubic-bezier(.16,1,.3,1) .2s both}
+#utdStage.ed-reveal .utd-rank{animation:edRiseIn .58s cubic-bezier(.16,1,.3,1) .32s both}
+#utdStage.ed-reveal .utd-calendar{animation:edCenterRiseIn .56s cubic-bezier(.16,1,.3,1) .42s both}
+#utdStage.ed-reveal .utd-ticker{animation:edRiseIn .5s cubic-bezier(.16,1,.3,1) .46s both}
+@media(prefers-reduced-motion:reduce){
+  #utdStage.ed-reveal :is(.utd-ferguson,.utd-watermark){animation:none}
+}
+
+/* Compact viewport refinements (1366x768 & narrower) */
+@media(max-width:1440px){
+  #cr7Stage .cr7-util-meta{display:none}
+  #cr7Stage .cr7-fcol{padding:8px 18px}
+  #utdStage .utd-rank{width:31.5%}
+  #utdStage .utd-rank-left{left:12px}
+  #utdStage .utd-rank-right{right:12px}
+  #utdStage .utd-calendar{width:clamp(280px,min(27cqw,47cqh),440px)}
+}
 
 /* ================================================================ */
 /* AMPLIFIED APP-WIDE KINETIC MOTION (60fps GPU Hub & Stage Polish) */
@@ -3274,3 +3822,6 @@ dialog[open]{animation:gpSceneIn .26s cubic-bezier(.16,1,.3,1) both}
     animation:none!important;transition:none!important;
   }
 }
+
+/* Keep optional controls hidden before startup. */
+html:not(.bym-enabled) body #titlebar .btn-bet,html:not(.bym-enabled) body .btn-bet-mini,html:not(.bym-enabled) body .bet-only{display:none!important}

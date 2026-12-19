@@ -2,20 +2,20 @@
 <html lang="zh">
 <head>
 <meta charset="utf-8">
-<title>踢你妈 KYM · 足球数据与实盘中心</title>
-<link rel="stylesheet" href="styles.css">
+<title>踢你妈 KYM · 足球数据中心</title>
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="club-days.css">
 </head>
 <body class="hub-mode">
 
-<!-- Native Frameless Top-Edge & Corner Resize Grips (fixes top-edge resize when unmaximized) -->
-<div class="win-resize-n" onmousedown="startWinResize('n')" aria-hidden="true"></div>
+<!-- Native Frameless Top-Edge & Corner Resize Grips (fixes top-edge resize & double-click maximize) -->
+<div class="win-resize-n" id="winResizeN" aria-hidden="true"></div>
 <div class="win-resize-nw" onmousedown="startWinResize('nw')" aria-hidden="true"></div>
 <div class="win-resize-ne" onmousedown="startWinResize('ne')" aria-hidden="true"></div>
 
 <!-- Frameless Minimalist Concept Header (Draggable Window Bar) -->
 <header id="titlebar">
   <!-- Hub Brand: 踢你妈 KICK YO MAMA Official Logo -->
-  <div class="brand-box hub-only brand-kym" onclick="openHubTab('home')" ondblclick="event.stopPropagation();if(window.SevenMotion)SevenMotion.launchIntro({force:true})" title="返回比赛中心（双击重播开场双模块转场动画）">
+  <div class="brand-box hub-only brand-kym" onclick="openHubTab('home')" ondblclick="event.stopPropagation();if(window.SevenMotion)SevenMotion.launchIntro({force:true})" title="返回比赛中心（双击重播开场动画）">
     <img class="brand-wordmark kym" src="assets/brand/KYM-7.png" alt="踢你妈 KICK YO MAMA">
   </div>
 
@@ -36,8 +36,8 @@
     <button id="hubNavNews" onclick="openHubTab('news')">新闻</button>
     <button id="hubNavDir" onclick="openLeagueDirectory(dqdLeagueCid,'clubs')">球队与球员</button>
     <button id="hubNavGame" onclick="openHubTab('game')">足一把</button>
-    <button id="hubNavCr7" class="nav-meme nav-cr7" onclick="openHubTab('cr7')" title="阿伟罗今天进球了吗？">👴 阿伟罗</button>
-    <button id="hubNavUtd" class="nav-meme nav-utd" onclick="openHubTab('utd')" title="曼联今天换帅了吗？">👹 曼联换帅</button>
+    <button id="hubNavCr7" class="nav-meme nav-cr7" onclick="openHubTab('cr7')" title="阿伟罗今天进球了吗？">阿伟罗</button>
+    <button id="hubNavUtd" class="nav-meme nav-utd" onclick="openHubTab('utd')" title="曼联今天换帅了吗？">曼联换帅</button>
     <button id="hubNavFav" onclick="openHubTab('fav')">关注</button>
   </nav>
 
@@ -303,7 +303,10 @@
 <div id="toastDock" class="toast-dock" aria-live="polite"></div>
 
 <script src="betting.js"></script>
-<script src="hub.js"></script>
+<script src="effects/atmosphere.js"></script>
+<script src="effects/cr7-breath.js"></script>
+<script src="club-days.js"></script><script src="hub.js"></script>
+<script src="kym240.js"></script>
 <script src="seven-motion.js"></script>
 </body>
 </html>
