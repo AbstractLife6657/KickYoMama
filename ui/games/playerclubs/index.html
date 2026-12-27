@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="bg-pitch">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>足一把 —— 他是谁？（看转会猜球员 · 纯本地版）</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="kym-local.css">
+<script>
+(function () {
+  try {
+    var t = localStorage.getItem("cl_theme") || "bg-pitch";
+    document.documentElement.className = ["bg-pitch", "bg-warm", "bg-green", "bg-grass"].indexOf(t) < 0 ? "bg-pitch" : t;
+  } catch (e) { document.documentElement.className = "bg-pitch"; }
+})();
+</script>
+</head>
+<body class="view-solo">
+
+<header id="topbar">
+  <div class="tb-left">
+    <h1><button class="brand" data-view="home" type="button" title="回首页">足一把<span class="sub">他是谁？</span></button></h1>
+  </div>
+  <nav class="tb-right" aria-label="配色">
+    <button class="swatch" data-theme="bg-pitch" type="button" title="绿茵透明（默认融入）" aria-label="绿茵透明配色"><span></span></button>
+    <button class="swatch" data-theme="bg-warm" type="button" title="暖米灰（原版）" aria-label="暖米灰配色"><span></span></button>
+    <button class="swatch" data-theme="bg-green" type="button" title="墨绿（原版）" aria-label="墨绿配色"><span></span></button>
+    <button class="swatch" data-theme="bg-grass" type="button" title="浅草绿（原版）" aria-label="浅草绿配色"><span></span></button>
+  </nav>
+</header>
+
+<main id="main-area">
+  <section id="home" aria-label="选择玩法">
+    <div class="home-modes">
+      <button class="home-card" data-view="solo" type="button">
+        <span class="hc-t">无限模式（纯本地离线）</span>
+        <span class="hc-d" id="home-pool-desc">388 人题库 · 430 枚真实队徽 · 每题 5 次机会</span>
+      </button>
+    </div>
+  </section>
+
+  <section id="puzzle" aria-label="他效力过的球队">
+    <div id="chain" class="chain"></div>
+    <p id="chain-note" class="chain-note"><span id="pos-badge" class="pos-badge"></span></p>
+  </section>
+
+  <section id="answer-area" aria-label="猜球员">
+    <div class="search-wrap">
+      <input id="guess-input" type="text" autocomplete="off" spellcheck="false"
+             placeholder="输入球员名字（中文/英文）" aria-label="输入球员名字" aria-expanded="false"
+             aria-controls="suggest" role="combobox">
+      <ul id="suggest" class="suggest hidden" role="listbox" aria-label="候选球员"></ul>
+    </div>
+    <p id="tries" class="tries"></p>
+  </section>
+
+  <section id="history-area" aria-live="polite">
+    <ul id="history" class="history"></ul>
+  </section>
+
+  <div class="actions">
+    <button id="btn-share" class="btn btn-share" type="button">分享这题</button>
+    <button id="btn-give-up" class="btn" type="button">放弃看答案</button>
+    <button id="btn-next" class="btn btn-primary hidden" type="button">下一题</button>
+  </div>
+
+  <p class="local-foot">看转会猜球员 · 1:1 纯本地离线版（430 枚队徽全量内置 · 零联网依赖）</p>
+</main>
+
+<div id="result" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="result-title">
+  <div class="modal-box">
+    <h2 id="result-title"></h2>
+    <p id="result-name" class="result-name"></p>
+    <p id="result-detail" class="result-detail"></p>
+    <div class="res-btn-row">
+      <button id="btn-dqd-profile" class="btn btn-dqd-jump" type="button">↗ 查看懂球帝档案</button>
+      <button id="btn-close" class="btn btn-primary" type="button">下一题</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 分享卡 ========== -->
+<div id="share" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="share-title">
+  <div class="modal-box share-box">
+    <button id="share-close" class="share-close" type="button" aria-label="关闭">✕</button>
+    <h2 id="share-title">分享这题</h2>
+    <div class="share-card-wrap">
+      <canvas id="share-canvas"></canvas>
+      <img id="share-img" class="hidden" alt="这道题的分享卡">
+    </div>
+    <p id="share-tip" class="share-tip hidden"></p>
+    <div class="share-actions">
+      <button class="btn share-act" data-share="share" type="button">分享</button>
+      <button class="btn share-act" data-share="copy" type="button">复制图片</button>
+      <button class="btn share-act" data-share="save" type="button">保存图片</button>
+    </div>
+  </div>
+</div>
+
+<!-- 隐藏占位（保持原脚本事件零空引用） -->
+<div id="news" class="modal hidden" data-ver="local"></div>
+
+<script src="players-data.js"></script>
+<script src="db-boot.js"></script>
+<script src="crest-outline.js"></script>
+<script src="qr.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

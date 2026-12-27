@@ -1,11 +1,15 @@
 # Rust / Cargo build outputs
 /target/
 /cargo-local/
+/gen/
+/work/
 *.pdb
 *.d
 
 # Local runtime configs, credentials & caches
 config.json
+window_state.json
+Build*.cmd
 *.env
 .env.*
 *.log

@@ -119,7 +119,7 @@ document.documentElement.classList.toggle('bym-enabled',bymEnabled);
 function toggleBymSetting(){
   const next=!bymEnabled;
   try { localStorage.setItem(bymKey,next?'1':'0'); }
-  catch { alert('无法保存设置，请检查本地存储。'); return; }
+  catch { if(typeof showToast==='function')showToast('无法保存设置','请检查本地存储权限','⚠️'); return; }
   bymEnabled=next;
   document.documentElement.classList.toggle('bym-enabled',next);
   if(next) loadConfig(true);
@@ -313,7 +313,7 @@ function setAppMode(mode,silent=false){
       if(!silent&&typeof lastSceneKey!=='undefined')lastSceneKey='hub:'+dqdTab;
     }else{
       document.title='赌你妈 BYM PRO · 实盘盘口分析 & 智能打串 & DeepSeek AI';
-      document.body.classList.remove('panel-open','sch-open','dir-open','match-open','player-open','team-open','cr7-open','utd-open','dock-hidden','sheet-immersive');
+      document.body.classList.remove('panel-open','sch-open','dir-open','match-open','player-open','team-open','cr7-open','utd-open','game-open','dock-hidden','sheet-immersive');
       if(workspace==='dqd')workspace='live';
       setSearchMode('odds');
       if(!silent&&!authExpired&&$('#token').value.trim()&&$('#cuid').value.trim()){
@@ -1250,7 +1250,9 @@ function updateNavActive(){
   $('#navToday')?.classList.toggle('on',workspace==='live'&&marketBoard==='today'&&!onlyFav);
   $('#navEarly')?.classList.toggle('on',workspace==='live'&&marketBoard==='early'&&!onlyFav);
   $('#navParlay')?.classList.toggle('on',workspace==='parlay');
+  $('#navLedger')?.classList.toggle('on',workspace==='ledger');
   $('#navAna')?.classList.toggle('on',workspace==='ana');
+  $('#navDqdOdds')?.classList.toggle('on',workspace==='dqd_odds');
   $('#navDqd')?.classList.toggle('on',workspace==='dqd');
   $('#navFav')?.classList.toggle('on',workspace==='live'&&onlyFav);
   $('#hubNavHome')?.classList.toggle('on',dqdTab==='home');
@@ -1268,6 +1270,7 @@ function setWorkspace(ws){
   workspace=ws;
   if(ws==='live')onlyFav=false;
   if(ws==='ana'&&chosenMatch)fetchSelectedMarkets();
+  if(ws==='dqd_odds'&&typeof DqdPro!=='undefined')DqdPro.ensureBetDqdPool();
   if(ws==='dqd'){
     if(appMode==='betting'&&(dqdTab==='home'||dqdTab==='game'||(dqdTab==='detail'&&!dqdDetailData))){
       dqdTab='matches';
@@ -1394,7 +1397,8 @@ function renderHero(a){
       ?('<div class="hs-score"><span>'+esc(scParts[0].trim())+'</span><span class="hs-colon">:</span><span>'+esc(scParts[1].trim())+'</span></div>')
       :('<div class="hs-score">'+esc(a.score||'0 : 0')+'</div>');
   }
-  put('#hero',
+  MatchView.stage(hero,chosenMatch,
+    '<div style="display:contents">'+
     '<div class="hs-top">'
       +'<span class="pill" style="font-size:10.5px;padding:1px 7px">'+sp.ico+' '+esc(sp.name)+'</span>'
       +'<span>'+esc(a.league||sp.name)+'</span>'
@@ -1413,7 +1417,7 @@ function renderHero(a){
         +'<div class="hs-stage '+(isPre?'pre':'')+'">'+(isPre?'<i class="dot" style="width:6px;height:6px;background:#38bdf8"></i>':'<i class="live-beacon"></i>')+esc(stageText)+'</div>'
       +'</div>'
       +'<div class="hs-team away">'+renderBetCrest(a.away,2)+'<div class="hs-tname" title="'+esc(a.away)+'">'+esc(a.away)+'</div></div>'
-    +'</div>'
+    +'</div></div>', ''
   );
 }
 
@@ -1585,6 +1589,7 @@ function renderAnaWorkspace(a){
     +(a?'<span class="pill ok">'+esc(a.home)+' vs '+esc(a.away)+'</span>':'')
     +tsTag
     +'<span class="sp"></span>'
+    +(a?('<button class="btn-ghost" onclick="DqdPro.launchMiniPip({mid:\''+qEsc(String(a.mid||''))+'\',home:\''+qEsc(a.home)+'\',away:\''+qEsc(a.away)+'\',score:\''+qEsc(a.isPre?'未开赛':(a.score||'0-0'))+'\',stage:\''+qEsc(a.stage||'滚球')+'\',league:\''+qEsc(a.league||'')+'\',odds:\''+qEsc(a.prices?('欧 '+a.prices.join('/')):'')+'\'})" title="弹出迷你悬浮盯盘条">🗗 迷你窗</button>'):'')
     +'<button class="btn-ghost" onclick="setWorkspace(\'live\')">← 返回列表</button>'
     +'<button class="btn" '+(marketsLoading?'disabled':'')+' onclick="fetchSelectedMarkets(true)"><span class="'+(marketsLoading?'spin-ico':'')+'">↻</span> '+(marketsLoading?'正在拉取全玩法…':'拉取 100+ 全玩法')+'</button>'
   );
@@ -1635,7 +1640,8 @@ function renderAnaWorkspace(a){
         return '<div class="mkt-opt'+(o.locked?' locked':'')+picked+'"'+click+'><span>'+esc(o.label)+'</span><b>'+(o.locked?'🔒':(o.odd!==null?o.odd.toFixed(2):'—'))+'</b></div>';
       }).join('')+'</div>').join('')+'</div>').join('')+'</div>'
       :'<div class="blank"><h3>暂未展开该场全部玩法</h3>点击右上角「↻ 拉取 100+ 全玩法」获取开云全部盘口（含波胆/角球/半全场/节次玩法）。</div>';
-  put('#wsBody','<div class="ana-grid">'+c1+c2+c3+'</div>'+catBar+mktHtml);
+  let dqdBridge=typeof DqdPro!=='undefined'?DqdPro.getKaiyunEnrichmentHtml(a):'';
+  put('#wsBody','<div class="ana-grid">'+c1+c2+c3+'</div>'+dqdBridge+catBar+mktHtml);
 }
 
 function renderParlayWorkspace(){
@@ -1680,6 +1686,7 @@ function renderParlayWorkspace(){
     +'<div class="row" style="flex-wrap:wrap;font-size:12px;color:#94a3b8">'
       +'<span>共 <b style="color:#fff">'+math.totalBets+'</b> 注 · 模拟总本金 <b style="color:#fff">¥'+math.totalStake+'</b> · 最高净利 <b class="mint">+¥'+math.maxProfit+'</b> · 1/4凯利参考仓位 <b class="cyan">'+math.qKellyPct+'%</b></span>'
       +'<span class="sp"></span>'
+      +'<button class="btn-ghost" onclick="DqdPro.saveParlayToLedger()">📝 存入模拟账本</button>'
       +'<button class="btn-ai" onclick="aiAuditParlay()">✦ DeepSeek 串关风控体检（查雷关/相关性）</button>'
     +'</div>'
   +'</div>';
@@ -1704,6 +1711,7 @@ function renderParlaySide(){
       +'<div class="row" style="font-size:12px;margin-bottom:8px"><span class="muted">单注 ¥</span><input type="number" min="1" value="'+parlayStake+'" style="width:74px;padding:3px 7px" onchange="parlayStake=Math.max(1,Number(this.value)||100);saveParlayState();render()"><span class="sp"></span><span>最高返 <b class="mint">¥'+math.maxReturn+'</b></span></div>'
       +'<div class="col" style="gap:6px">'
         +'<button class="btn-ai-hero" style="padding:9px" onclick="aiAuditParlay()">✦ DeepSeek 串关风控体检</button>'
+        +'<button class="btn-ghost" onclick="DqdPro.saveParlayToLedger()">📝 存入模拟账本（自动追踪红黑单）</button>'
         +'<button class="btn-ghost" onclick="setWorkspace(\'parlay\')">展开完整打串工作台（M串N容错）</button>'
       +'</div>'
     +'</div>'
@@ -1757,7 +1765,9 @@ function render(){
   renderBento(a);
   if(workspace==='live')renderLiveWorkspace(entries,boardEntries);
   else if(workspace==='parlay')renderParlayWorkspace();
+  else if(workspace==='ledger'&&typeof DqdPro!=='undefined')DqdPro.renderLedgerWorkspace();
   else if(workspace==='ana')renderAnaWorkspace(a);
+  else if(workspace==='dqd_odds'&&typeof DqdPro!=='undefined')DqdPro.renderBettingDqdOddsWorkspace();
   else renderDqdWorkspace();
   renderParlaySide();
   renderChat();
@@ -1875,6 +1885,10 @@ function buildAiContext(a){
     if(ana.moves.length)lines.push('【变盘异动】'+ana.moves.join('；'));
     let hist=oddsHistory.get(chosenMatch)||[];
     if(hist.length>1)lines.push('【最近变盘轨迹】\n'+hist.slice(-6).map(h=>h.at+' 比分'+(h.score||'-')+' 欧:'+JSON.stringify(h.h2h)+' 亚:'+JSON.stringify(h.ah)+' 大小:'+JSON.stringify(h.ou)).join('\n'));
+  }
+  if(a&&typeof DqdPro!=='undefined'){
+    let dqdAuto=DqdPro.getKaiyunAiBonus(a);
+    if(dqdAuto)lines.push('\n'+dqdAuto);
   }
   if(linkedDqdContext)lines.push('\n'+linkedDqdContext);
   return lines.join('\n')||'当前未选中具体比赛。';
@@ -2273,14 +2287,15 @@ window.addEventListener('DOMContentLoaded',()=>{
   bindTopDragOrMax(tb,false);
   bindTopDragOrMax(topResize,true);
   window.addEventListener('keydown',e=>{
+    const inEditable=!!(e.target&&typeof e.target.closest==='function'&&e.target.closest('input,textarea'));
     if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();if(appMode==='hub')toggleHubSearch(true);else $('#q').focus();return}
     if(appMode==='hub'){
       if(e.altKey&&e.key==='ArrowLeft'){e.preventDefault();if(typeof goHubBack==='function')goHubBack();return}
-      if(e.key==='Escape'&&!e.target.closest('input,textarea')&&!document.querySelector('dialog[open]')){
+      if(e.key==='Escape'&&!inEditable&&!document.querySelector('dialog[open]')){
         if(typeof closeAllHubPopovers==='function'&&closeAllHubPopovers())return;
         if(dqdTab==='detail'&&typeof goHubBack==='function'){e.preventDefault();goHubBack();return}
       }
-      if(dqdTab==='home'&&!e.target.closest('input,textarea')){
+      if(dqdTab==='home'&&!inEditable){
         if(e.key==='ArrowLeft')stepMcSpotlight(-1);
         else if(e.key==='ArrowRight')stepMcSpotlight(1);
       }
@@ -2310,6 +2325,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   loadConfig(true);
   loadHubHome();
   if(typeof startHubBackgroundLoops==='function')startHubBackgroundLoops();
+  if(typeof DqdPro!=='undefined')DqdPro.initWindowUx();
   if(window.SevenMotion&&typeof window.SevenMotion.launchIntro==='function'){
     window.SevenMotion.launchIntro({duration:2850});
   }

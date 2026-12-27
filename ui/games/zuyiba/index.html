@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="bg-pitch">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>足一把 · 猜球星属性（纯本地版）</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="kym-local.css">
+<script>
+(function () {
+  try {
+    var t = JSON.parse(localStorage.getItem("fgd_theme") || '"pitch"');
+    document.documentElement.className = "bg-" + (["pitch", "sand", "green", "mint"].indexOf(t) < 0 ? "pitch" : t);
+  } catch (e) { document.documentElement.className = "bg-pitch"; }
+})();
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-lead">
+    <button class="brand" id="brand-home" title="回首页">
+      <span class="cn">足一把</span>
+      <span class="en">FOOTBALL GUESS · LOCAL</span>
+    </button>
+  </div>
+  <div class="topbar-side">
+    <button id="btn-help" class="icon-btn">玩法</button>
+    <button id="btn-stats" class="icon-btn">统计</button>
+  </div>
+</header>
+
+<!-- ================= 首页（纯本地 3 模式对称展示） ================= -->
+<section id="home-panel" class="home hidden">
+  <div class="home-main">
+    <div class="home-hero">
+      <div class="hero-pitch" aria-hidden="true"></div>
+      <h1 class="home-title"><span class="home-ball" id="home-ball" aria-hidden="true"><svg viewBox="0 0 100 100"><defs><clipPath id="hb-c"><circle cx="50" cy="50" r="46"/></clipPath></defs><circle cx="50" cy="50" r="46" fill="#fff"/><g clip-path="url(#hb-c)" fill="#141614" stroke="#141614" stroke-width="3" stroke-linejoin="round"><polygon points="50.0,34.0 65.2,45.1 59.4,62.9 40.6,62.9 34.8,45.1"/><line x1="50.0" y1="34.0" x2="50.0" y2="17.0"/><polygon points="50.0,17.0 36.7,7.3 41.8,-8.3 58.2,-8.3 63.3,7.3"/><line x1="65.2" y1="45.1" x2="81.4" y2="39.8"/><polygon points="81.4,39.8 86.5,24.1 102.9,24.1 108.0,39.8 94.7,49.5"/><line x1="59.4" y1="62.9" x2="69.4" y2="76.7"/><polygon points="69.4,76.7 85.9,76.7 90.9,92.4 77.6,102.0 64.3,92.4"/><line x1="40.6" y1="62.9" x2="30.6" y2="76.7"/><polygon points="30.6,76.7 35.7,92.4 22.4,102.0 9.1,92.4 14.1,76.7"/><line x1="34.8" y1="45.1" x2="18.6" y2="39.8"/><polygon points="18.6,39.8 5.3,49.5 -8.0,39.8 -2.9,24.1 13.5,24.1"/></g><circle cx="50" cy="50" r="46" fill="none" stroke="#141614" stroke-width="4"/></svg></span><span class="ht-txt">足一把</span></h1>
+      <p class="home-sub">
+        <span class="home-tiles" aria-hidden="true"><i class="t-g"></i><i class="t-y"></i><i class="t-x"></i></span>
+        足球版猜球员 · 纯本地离线版
+      </p>
+    </div>
+
+    <nav class="mode-grid">
+      <button class="mode-card" data-mode="daily">
+        <span class="mc-icon"><svg class="mc-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span>
+        <span class="mc-title">每日挑战</span>
+        <span class="mc-desc">每天一题，10 次机会</span>
+        <i class="mc-arrow">→</i>
+      </button>
+      <button class="mode-card" data-mode="infinite">
+        <span class="mc-icon"><svg class="mc-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12c-2-2.7-3.6-4-5.3-4a4 4 0 0 0 0 8c1.7 0 3.3-1.3 5.3-4zm0 0c2 2.7 3.6 4 5.3 4a4 4 0 0 0 0-8c-1.7 0-3.3 1.3-5.3 4z"/></svg></span>
+        <span class="mc-title">无限模式</span>
+        <span class="mc-desc">自由刷题，支持多联赛题库</span>
+        <i class="mc-arrow">→</i>
+      </button>
+      <button class="mode-card" id="card-easy" data-mode="easy">
+        <span class="mc-icon"><svg class="mc-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.2 2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6-4.4-4.2 6-.8z"/></svg></span>
+        <span class="mc-title">简单版</span>
+        <span class="mc-desc">只出大牌流量球星</span>
+        <i class="mc-arrow">→</i>
+      </button>
+    </nav>
+
+    <div class="home-meta-bar" id="local-meta-bar">
+      <span id="local-db-info">题库加载中…</span>
+      <span id="local-streak-info">纯本地记录 · 无广告无联网依赖</span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 局内 ================= -->
+<div class="mode-tabs hidden" id="mode-tabs">
+  <button id="tab-daily" class="tab">每日挑战</button>
+  <button id="tab-infinite" class="tab">无限模式</button>
+  <button id="tab-easy" class="tab">简单版</button>
+  <span class="mt-ink" id="mt-ink" aria-hidden="true"></span>
+</div>
+
+<div class="status-bar hidden" id="status-bar">
+  <span id="status-text"></span>
+  <span id="guess-pips" class="pips hidden" aria-hidden="true"></span>
+  <button id="btn-giveup" class="mini-btn hidden">放弃看答案</button>
+  <button id="btn-result" class="mini-btn hidden">看结算</button>
+  <button id="btn-new-round" class="mini-btn hidden">换一题</button>
+</div>
+
+<p id="mode-note" class="mode-note hidden"></p>
+
+<div id="league-filter" class="league-filter hidden" role="group" aria-label="无限模式联赛选择">
+  <span class="league-filter-label">题库</span>
+  <label class="league-check active"><input type="checkbox" data-league="all" checked><span>全部</span></label>
+  <label class="league-check"><input type="checkbox" data-league="英超"><span>英超</span></label>
+  <label class="league-check"><input type="checkbox" data-league="西甲"><span>西甲</span></label>
+  <label class="league-check"><input type="checkbox" data-league="德甲"><span>德甲</span></label>
+</div>
+
+<div id="search-wrap" class="search-wrap hidden">
+  <input id="search" type="text" placeholder="输入球员名字(中文/英文/外号)" autocomplete="off" spellcheck="false">
+  <div id="suggestions" class="suggestions hidden"></div>
+</div>
+
+<main id="main-area" class="hidden">
+  <div class="scroll-hint">左右滑动看全部属性 · 球员名那一列不会跟着滑</div>
+  <div class="board-outer">
+  <div class="board-wrap" id="board-wrap">
+    <div id="board" class="board">
+      <div class="row header-row">
+        <div class="cell name-cell">球员</div>
+        <div class="cell">国籍</div>
+        <div class="cell">联赛</div>
+        <div class="cell">俱乐部</div>
+        <div class="cell">位置</div>
+        <div class="cell">出生年</div>
+        <div class="cell">号码</div>
+        <div class="cell">欧冠</div>
+        <div class="cell">世界杯</div>
+        <div class="cell">世界杯冠军</div>
+      </div>
+    </div>
+  </div>
+  <div class="scroll-fade" id="scroll-fade"></div>
+  </div>
+
+  <div id="legend" class="legend">
+    <span><i class="dot g"></i>正确</span>
+    <span><i class="dot y"></i>接近</span>
+    <span><i class="dot x"></i>错误</span>
+    <span>↑ 答案更大 / ↓ 答案更小</span>
+  </div>
+</main>
+
+<!-- 帮助弹窗 -->
+<div id="help-modal" class="modal-overlay hidden">
+  <div class="modal">
+    <button class="modal-close" data-close="help-modal">✕</button>
+    <h2>玩法说明</h2>
+    <p>猜出隐藏的球员。每日挑战 <strong>10 次</strong>；无限模式、简单版 <strong>8 次</strong>（多选联赛练习为 10 次）。</p>
+    <ul>
+      <li><span class="chip g">绿</span> 对 · <span class="chip y">黄</span> 接近 · <span class="chip x">灰</span> 不对</li>
+      <li>接近：国籍同大洲 / 出生年、号码差 2 以内 / 欧冠、世界杯届数差 1。位置和世界杯冠军数只有对错。</li>
+      <li>数字格 <strong>↑</strong> 答案更大，<strong>↓</strong> 更小。</li>
+      <li>俱乐部一栏，非五大联赛球员统一显示「非五大联赛」。</li>
+    </ul>
+    <p class="muted">内置 2026 夏窗官方题库（含外号搜索与英超/西甲/德甲扩充库），可在顶部工具栏一键联网同步最新名单。</p>
+  </div>
+</div>
+
+<!-- 统计弹窗 -->
+<div id="stats-modal" class="modal-overlay hidden">
+  <div class="modal">
+    <button class="modal-close" data-close="stats-modal">✕</button>
+    <h2>本地战绩统计</h2>
+    <div id="stats-summary" class="stats-summary"></div>
+    <h3>每日挑战猜测次数分布</h3>
+    <div id="stats-dist" class="stats-dist"></div>
+  </div>
+</div>
+
+<!-- 结算弹窗 -->
+<div id="result-modal" class="modal-overlay hidden">
+  <div class="modal">
+    <button class="modal-close" data-close="result-modal">✕</button>
+    <h2 id="result-title"></h2>
+    <div id="result-answer" class="result-answer"></div>
+    <div id="result-elo" class="elo-line"></div>
+    <div class="result-actions">
+      <button id="btn-dqd-profile" class="action-btn btn-dqd-jump">↗ 查看懂球帝档案</button>
+      <button id="btn-share" class="action-btn primary">复制分享结果</button>
+      <button id="btn-next" class="action-btn primary hidden">下一题</button>
+      <button id="btn-result-stats" class="action-btn">查看统计</button>
+    </div>
+    <div id="share-toast" class="share-toast hidden">已复制到剪贴板!</div>
+  </div>
+</div>
+
+<!-- 4 套配色：绿茵透明（默认） + 原版纸白 / 夜场 / 球场 -->
+<div class="theme-row game-theme-row">
+  <span class="theme-lbl">主题</span>
+  <button class="sw sw-pitch" data-theme="pitch" title="绿茵透明（默认融入）" aria-label="配色:绿茵透明"><i></i></button>
+  <button class="sw sw-sand" data-theme="sand" title="纸白（原版）" aria-label="配色:纸白"><i></i></button>
+  <button class="sw sw-green" data-theme="green" title="夜场（原版）" aria-label="配色:夜场"><i></i></button>
+  <button class="sw sw-mint" data-theme="mint" title="球场（原版）" aria-label="配色:球场"><i></i></button>
+</div>
+<p class="local-foot">足一把 · 1:1 纯本地离线版（数据源自 zuyiba.pages.dev，可随时一键更新题库）</p>
+
+<script src="players.js"></script>
+<script src="db-boot.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

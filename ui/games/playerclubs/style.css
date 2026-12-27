@@ -1,0 +1,925 @@
+/* 猜履历 —— 排版驱动的极简。不用纹理、渐变、发光、emoji 图标,层次全靠字号/字距/留白。
+   强调色**只出现在两个地方**:选中的配色胶囊 + 主按钮。所以每屏视线终点唯一。 */
+
+/* 裸 html 给默认值。特异性 (0,0,1) 低于 html.bg-green 的 (0,1,1),
+   所以显式选了别的主题时不会被默认值盖掉,**与规则书写先后无关**。 */
+html {
+  --bg: #0E100F;
+  --panel: #171B18;
+  --line: #2A312C;
+  --line-strong: #4A564D;
+  --text: #E9EEE8;
+  --text-2: #B7C2B9;        /* 副题/次要标记:比正文浅一档,但远没到灰字那么弱 */
+  --dim: #929F95;
+  --accent: #4FB56A;
+  --accent-fg: #10150F;
+  --tile: transparent;      /* 队徽是真透明 PNG,直接落在底色上,不垫砖 */
+  --tile-line: #3A443C;
+  --crest-outline: #E9EEE8; /* 近黑底上的深色队徽(尤文整张纯黑)靠这圈描边才看得出形状 */
+  --x: #141815;             /* 猜错的行:始终只比底色亮一点点,不给否定信息视觉重量 */
+}
+html.bg-warm {
+  --bg: #F5F2EB;
+  --panel: #FFFFFF;
+  --line: #E0DACE;
+  --line-strong: #A79D8A;
+  --text: #22201B;
+  --text-2: #4B4437;
+  --dim: #6A6354;
+  --accent: #4E7F49;
+  --accent-fg: #FFFFFF;
+  --tile: transparent;
+  --tile-line: #CFC7B7;
+  --crest-outline: #22201B;
+  --x: #EDE9E0;
+}
+html.bg-grass {
+  --bg: #EDF2E6;
+  --panel: #FFFFFF;
+  --line: #D5DFC8;
+  --line-strong: #94A585;
+  --text: #1E2419;
+  --text-2: #45523C;
+  --dim: #5D6B52;
+  --accent: #3F7A46;
+  --accent-fg: #FFFFFF;
+  --tile: transparent;
+  --tile-line: #C3D0B4;
+  --crest-outline: #1E2419;
+  --x: #E4EBDB;
+}
+
+* { box-sizing: border-box; }
+
+/* 滚动条位置一直留着。不留的话:内容一超过一屏,滚动条冒出来把版心横向挤掉十几像素,
+   居中的题面跟着横移一下 —— 和上下跳是同一类问题的两个方向。 */
+html { scrollbar-gutter: stable; }
+
+/* 格子边长抽成变量:箭头要按**队徽**的中线对齐,不是按"队徽+标记行"的中线,
+   否则箭头会被下面那行标记压低半截。
+   --arrow-gap 是箭头的左右内边距,也就是**相邻队徽之间的空白**。缩小队徽时它必须跟着缩,
+   否则一行装得下的队徽数量根本涨不上去 —— 间距会吃掉省下来的宽度。 */
+html { --tile-size: 112px; --arrow-gap: 16px; --crest-max: 1.3; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;        /* 主区吃掉剩余高度,页面短时底部不会露出空白 */
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.6 "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* ---------- 镜像站横幅(只在非官方域名出现,见 game.js 的 showMirrorNote) ---------- */
+
+/* 用强调色实底而不是描边:它是要被看见的东西,不是装饰。
+   在顶栏**上面**,不进 #main-area —— 进去的话它会顶着题面,把"主区顶部锚定、
+   题面一动不动"那条(第六节)破坏掉。 */
+.mirror-note {
+  background: var(--accent);
+  color: var(--accent-fg);
+  padding: 10px 16px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.7;
+  letter-spacing: .02em;
+}
+.mirror-note a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  word-break: break-all;
+}
+
+/* ---------- 顶栏 ---------- */
+
+#topbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  /* ⚠️ body 是 column flex,`margin: 0 auto` 会关掉 align-items: stretch,
+     不写 width:100% 的话整条顶栏会缩成内容宽度,两端对齐就失效了。 */
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 34px 28px 22px;
+  border-bottom: 1px solid var(--line);
+}
+#topbar h1 {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: .16em;    /* 中文标题,字距撑开 */
+}
+/* 站名是回首页的按钮,但**长得和纯标题一模一样**:顶栏上多一个看起来能按的东西
+   会和局内的主按钮抢视线,而"点标题回首页"是不用教的。 */
+#topbar h1 .brand {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#topbar .sub {
+  display: block;
+  margin: 5px 0 0;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  /* 比站名浅一档:两行不能一样重,否则分不出主副;但也不能是灰字,
+     它是整个游戏的问题本身。 */
+  color: var(--text-2);
+}
+.tb-right { display: flex; gap: 8px; }
+
+/* 配色胶囊。描边提重之后三个长得一样了,选中态用**双线圈**
+   (inset box-shadow),不引入新颜色也能一眼看出选了哪个。 */
+.swatch {
+  width: 30px; height: 22px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+.swatch span { display: block; width: 100%; height: 100%; border-radius: 3px; }
+.swatch[data-theme="bg-warm"] span { background: #E4DFD3; }
+.swatch[data-theme="bg-green"] span { background: #1B211C; }
+.swatch[data-theme="bg-grass"] span { background: #CBD9BC; }
+.swatch.on { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* ---------- 主区 ---------- */
+
+/* 间距挂在容器上,不挂在会消失的元素上 —— 本局结束时搜索框整条会收起来 */
+#main-area {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 7vh 28px 64px;
+  /* ⚠️ 这里**不能**垂直居中。居中的话每多一条猜测记录,总高度就变,
+     整块内容会被重新居中 —— 表现为"每猜一次题面就往上跳一下"。
+     改成顶部锚定 + 一个视口比例的上边距:题面钉死不动,记录只往下长。 */
+  flex: 1;
+}
+#main-area > section { margin-bottom: 46px; }
+
+.section-h {
+  margin: 0 0 14px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .24em;
+  color: var(--dim);
+  text-align: center;
+}
+
+/* ---------- 队徽链 ---------- */
+
+.chain {
+  display: flex;
+  flex-wrap: wrap;               /* 自动折行。里瓦尔多有 16 站,一行绝对放不下 */
+  align-items: center;
+  justify-content: center;       /* 队徽链是题面本身,居中,视线落点唯一 */
+  /* 行间距要和"链条底部到输入框"的距离成比例。原来排间距 36px、底部 114px,
+     一行时看不出来,两三行时链条内部挤成一团、下面却空一大块。 */
+  gap: 24px 0;
+  min-height: 134px;             /* 挂在容器上:一站的题和十六站的题,下面的东西不会来回跳 */
+}
+/* 箭头绑在**它后面那一站**上。绑在前一站上的话,折行时箭头会留在上一行末尾指向空处,
+   而新行第一站前面光秃秃 —— "退役"折到新行时最明显。 */
+.link { display: inline-flex; align-items: flex-start; min-width: 0; }
+.arrow {
+  height: var(--tile-size);      /* 和队徽等高 -> 箭头落在队徽中线上 */
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--arrow-gap);   /* 这个内边距就是相邻队徽之间的空白,恒定 */
+  color: var(--text);            /* 箭头是链条的一部分,不是注释,用正文色 */
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+}
+/* ⚠️ 格子**不能定宽**。队徽被裁到贴边之后各自宽度差很多(实测 72~112px),
+   固定方格会让"看得见的间距"从 29px 跳到 57px,差近一倍 —— 那正是"间距不一样"的根因。
+   改成按高度对齐、宽度自适应内容:相邻队徽之间的空白就等于箭头的内边距,恒定。
+   超宽的横幅型队徽用 max-width 收住,免得一个占掉半行。 */
+.tile {
+  height: var(--tile-size);
+  display: flex; align-items: center; justify-content: center;
+  background: var(--tile);
+  position: relative;
+}
+.tile img {
+  max-height: 100%;
+  max-width: calc(var(--tile-size) * var(--crest-max));
+  display: block;
+}
+
+/* 链条末尾的"退役"。和队徽同样大小的格子、同样没有底 —— 它是链条的一节,不是标签。
+   两个字撑满格子才够明显,但不越界,所以字号跟着格子走。 */
+.tile-end {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: var(--text);
+  line-height: 1.1;
+}
+
+/* 和底色对比不足的队徽(哪些是构建期算出来的,见 crest-outline.js)加一圈**跟随轮廓**的描边。
+   用 drop-shadow 而不是加方块底:它沿 alpha 边缘走,透明 PNG 的内部镂空也会被描上,
+   所以尤文那种整张纯黑的徽章连内部形状都读得出来,而且不会出现"白盒子"。
+   只作用于算出来不合格的那几个,其余队徽一点不动 —— 不会有贴纸感。 */
+.tile.lowc img {
+  filter:
+    drop-shadow(1.5px 0 0 var(--crest-outline))
+    drop-shadow(-1.5px 0 0 var(--crest-outline))
+    drop-shadow(0 1.5px 0 var(--crest-outline))
+    drop-shadow(0 -1.5px 0 var(--crest-outline));
+}
+
+/* 一站 = 队徽 + 它下面那行标记。标记行**每一站都占位**(不租借的是空的),
+   否则有标记的那几站会把整行队徽顶得高低不齐。 */
+.stop { display: flex; flex-direction: column; align-items: center; }
+.cap {
+  height: 22px;
+  line-height: 22px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--text-2);
+}
+
+.chain-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--dim);
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 22px;              /* 没有位置提示时也占位,免得换题时下面的东西上下跳 */
+}
+
+/* ⚠️ 必须写成 `#main-area > #puzzle`(2,0,0) 才盖得过 `#main-area > section`(1,0,1)。
+   只写 `#puzzle` 是 (1,0,0),权重更低,写在后面也不生效。 */
+#main-area > #puzzle { margin-bottom: 14px; }
+/* 位置提示。**只有单一俱乐部的题才有** —— 一个巴萨徽章分不出加维和亚马尔。
+   不加框:链条那一片已经够满了,再来一个方框会多出一个不必要的视觉层级。 */
+.pos-badge {
+  display: none;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  color: var(--text);
+}
+.pos-badge.on { display: inline-block; }
+.pos-badge .code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: .12em;
+}
+
+/* ---------- 搜索 ---------- */
+
+/* 输入框是全屏唯一的操作入口,必须一眼看见:
+   实底 + 两倍粗的强描边 + 大字号。"细描边 + 和底色差不多的填充"读起来就是一块背景。 */
+/* ⚠️ 对战的输入框是 #bt-input,**必须和 #guess-input 共用这一套规则**。
+   ID 选择器写死成 #guess-input 的话,对战那个框会退回浏览器默认样式 ——
+   一个 150px 宽、左对齐的小方框,看着像坏了(截图里抓到过)。 */
+.search-wrap { position: relative; max-width: 520px; margin: 0 auto; }
+#guess-input, #bt-input {
+  width: 100%;
+  padding: 18px 20px;
+  font: 500 20px/1.4 inherit;
+  font-family: inherit;
+  text-align: center;
+  color: var(--text);
+  background: var(--panel);
+  border: 2px solid var(--text);   /* 描边直接用正文色:它是全屏唯一的操作入口 */
+  border-radius: 10px;
+}
+#guess-input:focus, #bt-input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+#guess-input::placeholder, #bt-input::placeholder { color: var(--dim); }
+
+.suggest {
+  position: absolute;
+  z-index: 20;
+  left: 0; right: 0; top: calc(100% + 4px);
+  margin: 0; padding: 4px;
+  list-style: none;
+  max-height: 260px;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+}
+.suggest li {
+  padding: 9px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  display: flex; justify-content: space-between; gap: 10px;
+  min-width: 0;
+}
+.suggest li .lat { color: var(--dim); font-size: 13px; white-space: nowrap; }
+.suggest li .cn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggest li.sel, .suggest li:hover { background: var(--x); }
+
+.tries {
+  margin: 16px 0 0;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: .06em;
+  color: var(--text);
+  text-align: center;
+}
+
+
+/* ---------- 猜过的记录 ---------- */
+
+/* 宽度和居中写在这一条里。拆成两条(一条给 max-width 一条给 margin)会被后面的
+   `margin: 0` 同权重覆盖掉 —— 踩过一次,记录整块偏在左边。 */
+.history { list-style: none; margin: 0 auto; padding: 0; max-width: 520px; }
+.history li {
+  padding: 12px 16px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  /* 实底 + 强描边。原来"和底色差一点点的填充 + 细边"读起来就是一块背景。 */
+  background: var(--panel);
+  border: 2px solid var(--line-strong);
+  font-size: 18px;
+  font-weight: 600;
+  display: flex; justify-content: center; align-items: baseline; gap: 10px;
+}
+.history li .lat { color: var(--dim); font-size: 14px; font-weight: 400; }
+.history li.hit { background: var(--accent); color: var(--accent-fg); }
+.history li.hit .lat { color: var(--accent-fg); opacity: .8; }
+
+/* ---------- 按钮 ---------- */
+
+/* 可交互控件必须比容器描边重一级:实底 + 强描边 + 深色文字。
+   "透明底 + 普通描边 + 灰字"读起来就是一行普通文字,完全不像按钮。 */
+.actions {
+  display: flex; gap: 10px; flex-wrap: wrap;
+  justify-content: center;
+  max-width: 520px;
+  margin: 0 auto;
+}
+.btn {
+  font: inherit;
+  padding: 10px 18px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+.btn:hover { border-color: var(--text); }
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+/* 「分享这题」要显眼,但**不能也做成实底强调色**。
+   实底的主按钮同屏只能有一个,否则视线终点就有两个了(见文件开头那条)——
+   而它和「下一题」在答完之后是同时出现的。
+   所以这里用强调色的描边 + 强调色的字:比普通按钮重一档,又不跟实底主按钮抢。 */
+.btn-share {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.btn-share:hover { border-color: var(--accent); background: var(--x); }
+
+.hidden { display: none !important; }
+
+/* ---------- 页脚署名 ---------- */
+
+/* 排版沿用姊妹站 D:\guess 的 .site-footer:两行、小字、字距撑开、上面一道细分隔线,
+   链接用 border-bottom 而不是 text-decoration(下划线离字更远,不糊)。
+   两处不同:颜色用正文色不用灰字(署名压成灰的等于藏起来),以及它在 #main-area 里
+   紧跟按钮,不是推到视口底部的独立 footer。字重保持常规,不加粗。 */
+#credit {
+  margin: 34px auto 0;
+  padding-top: 20px;
+  max-width: 520px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: .08em;
+  line-height: 1.9;
+}
+#credit a {
+  display: inline-block;
+  margin-top: 3px;
+  color: var(--text);
+  text-decoration: none;
+  border-bottom: 1px solid var(--line-strong);
+  word-break: break-all;         /* 窄屏上这串网址一行装不下,得允许断开 */
+}
+#credit a:hover { border-bottom-color: var(--text); }
+#credit a {
+  color: var(--text);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  word-break: break-all;         /* 窄屏上这串网址一行装不下,得允许断开 */
+}
+#credit a:hover { text-decoration-thickness: 2px; }
+
+/* 爱发电入口:网址 + 绿胶囊同一排,排版照姊妹站 D:\guess 的页脚。
+   这边顶栏没有胶囊可复用(那站是 .brand-link + .bl-dot),所以自带一份:绿实底 + 呼吸圆点。
+   颜色走 --accent / --accent-fg,三套主题自动跟着换,不用另配色。
+   ⚠️ #credit a 的特异性是 (1,0,1),压得过单类 .afd-pill,覆盖必须写成 #credit .afd-pill (1,1,0),
+   否则胶囊会继承 border-bottom + margin-top,变成"绿块底下拖一条线、还比网址低半格"。
+   窄屏 flex-wrap 让胶囊自己折到第二行,别改成 nowrap —— 360px 下会撑出横向滚动。 */
+#credit .afd-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+#credit .afd-url { margin-top: 0; }
+#credit .afd-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 0;
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: transform .15s, filter .15s;
+}
+#credit .afd-pill:hover { transform: translateY(-1px); filter: brightness(1.07); }
+#credit .afd-pill:active { transform: translateY(0); }
+.afd-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--accent-fg);
+  opacity: .85;
+  animation: afd-pulse 1.9s ease-in-out infinite;
+}
+@keyframes afd-pulse {
+  0%, 100% { opacity: .25; transform: scale(.8); }
+  50%      { opacity: 1;   transform: scale(1.15); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .afd-dot { animation: none; opacity: .85; }
+  #credit .afd-pill:hover { transform: none; }
+}
+
+/* ---------- 结果弹窗 ---------- */
+
+.modal {
+  position: fixed; inset: 0;
+  background: rgba(0, 0, 0, .5);
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+  z-index: 50;
+}
+.modal-box {
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  padding: 26px 24px;
+  max-width: 420px; width: 100%;
+  text-align: center;
+}
+.modal-box h2 {
+  margin: 0 0 14px;
+  font-size: 13px; font-weight: 600;
+  letter-spacing: .24em;
+  color: var(--dim);
+}
+.result-name { margin: 0 0 6px; font-size: 26px; font-weight: 600; }
+.result-detail { margin: 0 0 22px; font-size: 13px; color: var(--dim); }
+.modal-box .btn { width: 100%; }
+
+/* ---------- 分享卡 ---------- */
+
+.share-box {
+  max-width: 400px;
+  position: relative;
+  /* 16 站的题卡很高,小屏上要能滚,否则底部的按钮够不着 */
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+}
+.share-close {
+  position: absolute; top: 10px; right: 12px;
+  border: 0; background: none; cursor: pointer;
+  color: var(--dim); font-size: 16px; line-height: 1;
+  padding: 4px 6px;
+}
+.share-close:hover { color: var(--text); }
+#share-title {
+  margin: 0 0 16px;
+  font-size: 13px; font-weight: 600;
+  letter-spacing: .24em;
+  color: var(--dim);
+}
+/* 卡外面那圈描边只是让它在弹窗里“成为一张卡”。卡本身的底色是主题色,
+   和弹窗底色(--panel)不一样,不描边的话两块颜色糊在一起看不出边界。 */
+.share-card-wrap {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  line-height: 0;               /* canvas 是 inline 元素,不去掉基线间隙下面会多一条缝 */
+}
+.share-card-wrap canvas,
+.share-card-wrap img { width: 100%; height: auto; display: block; }
+.share-tip {
+  margin: 12px 0 0;
+  font-size: 12px; line-height: 1.7;
+  color: var(--dim);
+  text-align: left;
+}
+.share-actions {
+  display: flex; gap: 8px; margin-top: 16px;
+}
+.share-act { flex: 1; padding: 10px 8px; font-size: 14px; }
+
+/* ---------- 更新公告 ---------- */
+
+.news-box { position: relative; text-align: left; }
+.news-box h2 { text-align: center; }
+.news-date {
+  margin: -8px 0 14px;
+  text-align: center;
+  font-size: 12px; letter-spacing: .1em;
+  color: var(--dim);
+}
+/* 这一条是弹窗存在的理由(拿着旧缓存的话,下面列的修正一条都不生效),
+   所以它拿走这一屏唯一的实底强调 —— 「知道了」是普通描边。 */
+.news-refresh {
+  margin: 0 0 16px;
+  padding: 11px 14px;
+  border-radius: 8px;
+  text-align: center;
+  font-size: 15px; font-weight: 600; letter-spacing: .04em;
+  background: var(--accent); color: var(--accent-fg);
+  animation: news-pulse 1.9s ease-out infinite;
+}
+@keyframes news-pulse {
+  0%   { box-shadow: 0 0 0 0 var(--accent); }
+  70%  { box-shadow: 0 0 0 12px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .news-refresh { animation: none; } }
+.news-list { margin: 0 0 20px; padding-left: 18px; }
+.news-list li { font-size: 13px; line-height: 1.9; color: var(--text-2); }
+.news-list a { color: var(--text); }
+
+/* 提示条:比 alert 轻,不打断操作 */
+.toast {
+  position: fixed; left: 50%; bottom: 28px;
+  transform: translateX(-50%);
+  background: var(--text); color: var(--bg);
+  padding: 10px 18px; border-radius: 999px;
+  font-size: 13px; letter-spacing: .04em;
+  z-index: 80; pointer-events: none;
+  max-width: calc(100vw - 40px);
+}
+
+/* ---------- 移动端:三档,每档解决一个具体问题 ---------- */
+
+@media (max-width: 640px) {
+  #topbar { padding: 24px 14px 16px; }
+  #main-area { padding: 34px 14px 60px; }
+  #main-area > section { margin-bottom: 34px; }
+  #topbar h1 { font-size: 26px; }
+  html { --tile-size: 70px; --arrow-gap: 8px; --crest-max: 1.2; }
+  .tile-end { font-size: 20px; }
+  .chain { min-height: 92px; gap: 18px 0; }
+  .arrow { font-size: 15px; }
+  .cap { height: 18px; line-height: 18px; font-size: 12px; }
+}
+@media (max-width: 460px) {
+  /* 手机竖屏。队徽再小就认不出徽章上的图案了,这一档是下限附近 */
+  #topbar h1 { font-size: 23px; }
+  #main-area { padding-left: 10px; padding-right: 10px; }
+  /* 横幅型队徽在窄屏上尤其吃宽度,上限收到 1.1 倍,一行才放得下五六个 */
+  /* 队徽大小和"一行放几个"是直接矛盾的:这一档是量出来的折中 —— 再大就掉回 4 个/行,
+     再小徽章上的图案就认不出了。--crest-max 收到 1.05 是因为横幅型队徽在窄屏上
+     一个就能顶掉一个格位。 */
+  html { --tile-size: 52px; --arrow-gap: 4px; --crest-max: 1.02; }
+  .tile-end { font-size: 16px; }
+  .chain { min-height: 76px; gap: 16px 0; }
+  .arrow { font-size: 13px; }
+  #guess-input, #bt-input { padding: 15px 16px; font-size: 18px; }
+  .history li { font-size: 16px; }
+  .pos-badge { font-size: 15px; }
+}
+@media (max-width: 340px) {
+  /* iPhone SE 那一档,再挤一次,否则顶栏折成两行 */
+  #topbar h1 { font-size: 20px; letter-spacing: .1em; }
+  #topbar .sub { font-size: 15px; }
+  html { --tile-size: 46px; --arrow-gap: 4px; --crest-max: 1; }
+  .tile-end { font-size: 14px; }
+  .chain { min-height: 68px; }
+  .swatch { width: 26px; }
+}
+
+/* ==================== 对战 ====================
+   对战是**纯增量**:后端挂了或 file:// 打开时 #mode-tabs 保持 hidden,
+   下面这些规则一条都不会生效,单机版和加这些之前一模一样。 */
+
+/* 三个视图:home / solo / battle。用 body 上的 class 切,而不是逐个元素 toggle ——
+   逐个 toggle 的话每加一个区块都得记得改一处,漏了就是"切过去还留着上一屏的东西"。
+   ⚠️ 写成 `:not(该视图)` 而不是 `另一个视图`:这样新加一个视图时,漏改的后果是
+   "那个区块少出现了",不是"两屏内容叠在一起"。 */
+body:not(.view-home) #home { display: none; }
+body:not(.view-solo) #puzzle,
+body:not(.view-solo) #answer-area,
+body:not(.view-solo) #history-area,
+body:not(.view-solo) .actions { display: none; }
+body:not(.view-battle) #bt-area { display: none; }
+body.view-home .nav-bar { display: none; }
+
+/* ---------- 局内导航 ---------- */
+/* 三个去处平铺居中,当前那个用一条强调色下划线标出来。
+   ⚠️ 这里的强调色是**标记**不是**终点**:它说的是"你在这儿",不是"按我"。
+   所以"同屏只有一个实底主按钮"那条(本文件开头)没被破 —— 下划线不是实底。
+   ⚠️ 容器的 border-bottom 和选中项的下划线要用 margin-bottom:-1px 叠在同一条线上,
+   不叠的话选中态看着像浮在分隔线上面半像素。 */
+.nav-bar {
+  display: flex; justify-content: center; gap: 30px;
+  width: 100%; max-width: 980px;
+  margin: 0 auto;
+  padding: 12px 28px 0;
+  border-bottom: 1px solid var(--line);
+}
+.navtab {
+  font: inherit;
+  font-size: 15px;
+  letter-spacing: .1em;
+  padding: 10px 2px 9px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+  transition: color .15s;
+}
+.navtab:hover { color: var(--text); }
+.navtab.active { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+/* 后端连不上时对战/排行榜这两个也得跟着关掉 —— 只关首页那两张卡的话,
+   从无限模式的顶栏还是点得进去,点进去一片空白。 */
+.navtab[disabled] { color: var(--line-strong); cursor: not-allowed; }
+.navtab[disabled]:hover { color: var(--line-strong); }
+
+/* ---------- 首页 ---------- */
+/* 每张卡是"主标题 + 一条分隔线 + 一行说明",左对齐。
+   ⚠️ **静止态一律是普通描边,强调色只在 hover 时出现。** 早先三张卡常驻强调色描边,
+   理由是"首页三条路一样重" —— 但结果是整屏三圈绿框,而首页本来就只有这三样可点的东西,
+   不描也不会被当成装饰。强调色留给"鼠标现在指着哪张",比"这三个都能点"有用得多。 */
+.home-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  max-width: 720px;
+  margin: 0 auto;
+}
+.home-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  min-height: 132px;
+  padding: 22px 22px 16px;
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  cursor: pointer;
+  transition: border-color .14s ease, box-shadow .14s ease;
+}
+/* 排行榜独占一行,压在两个玩法下面。**矮一档** —— 它不是玩法,和上面两个一样高的话
+   整屏就是三块等大的白块,反而看不出"先选玩法"。
+   ⚠️ 必须写在 .home-card **后面**:两条选择器权重相同(0,1,0),同权重后写的赢 ——
+   写在前面的话 min-height 会被 .home-card 的 132px 盖掉,而且一声不响。 */
+/* ⚠️ 光去掉 min-height 是不够的:它自己的内容(标题+线+说明)算下来才比 132 矮 10px,
+   看着和上面两张一样高。要**连内边距一起收**,那一档才看得出来。 */
+.home-wide { grid-column: 1 / -1; min-height: 0; padding: 18px 22px 14px; }
+/* 描边 + 一圈 inset 合成"变粗"的效果,**不吃布局**:靠加 border-width 的话
+   卡片内容会在 hover 时整体挪 1px。 */
+.home-card:hover { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.hc-t { font-size: 24px; font-weight: 600; letter-spacing: .16em; }
+/* 说明那行贴着卡片底部(margin-top:auto),所以并排两张卡的分隔线**在同一水平线上**,
+   哪怕标题长短不一。上面那条线就是标题和说明的分级。 */
+.hc-d {
+  width: 100%;
+  margin-top: auto;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  letter-spacing: .04em;
+  color: var(--dim);
+}
+/* 禁用态:虚线框、去掉底色。**原因那行反而要看得清**(不跟着变淡)——
+   静默的死按钮和坏掉的按钮长得一模一样。 */
+.home-card.off {
+  cursor: not-allowed;
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+  box-shadow: none;
+}
+.home-card.off:hover { border-color: var(--line-strong); box-shadow: none; }
+.home-card.off .hc-t { color: var(--dim); }
+.hc-off { margin-top: 8px; font-size: 12px; line-height: 1.7; color: var(--text-2); }
+.hc-off:empty { display: none; }     /* 空的时候别在卡里留一道 gap */
+
+/* 昵称独占一行,**居中且短**。早先它 flex:1 铺满整行(想让它像"第四块"),
+   PC 上就是一条 720px 长的输入框去装 16 个字 —— 空得像出了 bug。
+   它后面没有提交动作,填完直接点上面的入口就走了,所以不需要那么大的分量。 */
+.home-id {
+  display: flex; align-items: center; justify-content: center;
+  gap: 12px;
+  margin: 18px auto 0;
+}
+/* 「昵称」两个字要压得住:它是这一行唯一的说明,弱到灰字就只剩一个孤零零的输入框。 */
+.home-id label { font-size: 14px; font-weight: 600; letter-spacing: .18em; color: var(--text-2); }
+/* 静止态普通描边,和上面三张卡一致;强调色留给 focus —— 那才是"你正在填它"。 */
+#home-nick {
+  font: inherit; font-size: 16px;
+  width: 200px; max-width: 100%;
+  padding: 10px 14px;
+  text-align: center;
+  color: var(--text); background: var(--panel);
+  border: 1px solid var(--line-strong); border-radius: 10px;
+}
+#home-nick:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* 对战的题面和单机**一模一样** —— 同一个 GameCore.buildChain、同一套 .tile 规则。
+   所以这一节没有任何队徽相关的样式:一旦这儿开始有,就说明两边开始走形了。 */
+
+#bt-area { width: 100%; }
+#bt-puzzle { margin-bottom: 14px; }
+
+.bt-card {
+  /* PC 上 520px 太窄:大厅那几个按钮各自缩成一小条,整块面板在 980px 的版心里
+     像个没放大的弹窗。手机上宽度本来就吃满,这个数只影响宽屏。 */
+  max-width: 680px;
+  margin: 26px auto 0;
+  padding: 26px 30px 24px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  text-align: center;
+}
+.bt-card h3 {
+  margin: 0 0 14px;
+  font-size: 13px; font-weight: 600;
+  letter-spacing: .24em;
+  color: var(--dim);
+}
+.bt-muted { margin: 8px 0; font-size: 13px; line-height: 1.8; color: var(--dim); }
+.bt-muted strong { color: var(--text); font-weight: 600; }
+.bt-err { margin: 10px 0 0; font-size: 13px; color: var(--text); font-weight: 600; }
+.bt-warn { margin: 10px 0 0; font-size: 13px; color: var(--text-2); }
+.bt-wait { margin: 10px 0; font-size: 15px; letter-spacing: .08em; }
+.bt-dim { color: var(--dim); }
+.bt-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+.bt-btns .btn { flex: 1 1 auto; min-width: 120px; }
+.bt-link {
+  font: inherit; font-size: 13px;
+  border: 0; background: none; padding: 0 2px;
+  color: var(--text); cursor: pointer;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.bt-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 40px; font-weight: 700; letter-spacing: .3em;
+  margin: 6px 0 4px; text-indent: .3em;    /* 字距会在右边多留一格,补回来才是居中 */
+}
+.bt-join { display: flex; gap: 8px; margin-top: 12px; }
+#bt-code {
+  flex: 1;
+  font: 600 18px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: .2em; text-align: center; text-transform: uppercase;
+  padding: 10px 12px;
+  color: var(--text); background: var(--bg);
+  border: 1px solid var(--line-strong); border-radius: 8px;
+}
+
+.bt-score { font-size: 26px; font-weight: 600; letter-spacing: .04em; margin: 4px 0 10px; }
+.bt-score-sm { font-size: 13px; color: var(--dim); }
+.bt-round { font-size: 13px; font-weight: 600; letter-spacing: .1em; color: var(--text-2); }
+.bt-head { display: flex; justify-content: space-between; align-items: baseline; }
+
+/* 局内的视线焦点:**当前档位分值**,不是倒计时秒数。分值是决策依据,秒数不是。 */
+.bt-worth { margin: 10px 0 6px; line-height: 1; }
+.bt-worth span { font-size: 58px; font-weight: 700; letter-spacing: -.02em; }
+.bt-worth span.locked { color: var(--accent); }
+.bt-worth em { font-size: 15px; font-style: normal; color: var(--dim); margin-left: 4px; }
+
+/* 「下一档还有多久」的细进度条。它是分值的注脚,所以细、所以不用强调色。 */
+.bt-bar { height: 3px; background: var(--x); border-radius: 2px; overflow: hidden; }
+.bt-bar i { display: block; height: 100%; background: var(--line-strong); transition: width .1s linear; }
+.bt-hint { margin: 10px 0 0; font-size: 13px; color: var(--text-2); min-height: 22px; }
+.bt-opp { margin: 4px 0 0; font-size: 13px; color: var(--dim); min-height: 22px; }
+.bt-opp strong { color: var(--text); }
+
+.bt-hist { margin: 10px 0; font-size: 12px; line-height: 2; color: var(--dim); }
+.bt-ans { color: var(--text-2); }
+.bt-elo { margin: 4px 0 10px; font-size: 14px; color: var(--dim); }
+.bt-elo strong { font-size: 20px; color: var(--text); }
+.bt-elo .up { color: var(--accent); font-weight: 600; }
+.bt-elo .down { color: var(--text-2); }
+
+/* ---------- 排行榜 ---------- */
+
+.rank-box { max-width: 460px; max-height: calc(100vh - 40px); overflow-y: auto; position: relative; }
+.rank-tabs { display: flex; gap: 4px; justify-content: center; margin-bottom: 14px; }
+.rtab {
+  font: inherit; font-size: 14px;
+  padding: 6px 16px 5px;
+  border: 0; border-bottom: 2px solid transparent;
+  background: none; color: var(--dim); cursor: pointer;
+}
+.rtab.on { color: var(--text); font-weight: 600; border-bottom-color: var(--text); }
+
+.rank-t { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rank-t th {
+  font-size: 11px; font-weight: 600; letter-spacing: .12em;
+  color: var(--dim); text-align: right; padding: 0 0 8px;
+  border-bottom: 1px solid var(--line);
+}
+.rank-t th:nth-child(1), .rank-t th:nth-child(2) { text-align: left; }
+.rank-t td { padding: 7px 0; text-align: right; border-bottom: 1px solid var(--line); }
+.rank-t td:nth-child(1) { text-align: left; color: var(--dim); width: 2.4em; }
+.rank-t td.rank-name {
+  text-align: left; font-weight: 600;
+  max-width: 11em; overflow: hidden;
+}
+.rank-name .rn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank-t td.rank-n { font-weight: 600; }
+.rank-empty { text-align: center !important; color: var(--dim); padding: 22px 0 !important; }
+.rank-me {
+  margin: 14px 0 0; padding: 10px 12px;
+  background: var(--x); border-radius: 8px;
+  font-size: 13px;
+}
+/* 周冠军后缀。**用强调色描边的小胶囊**,不是实底 —— 榜是一列名字,实底色块排下来
+   会盖过名次数字本身;而戴冠的人本来就不多,描边已经够跳。
+   ⚠️ 名字那格是 ellipsis 截断的,所以这枚标记要 `flex: 0 0 auto` 不参与截断,
+   否则名字长的人冠军标记会被省略号吃掉 —— 而那正是最该看见它的人。 */
+.rank-name { display: flex; align-items: center; gap: 6px; }
+.rank-name .crown {
+  flex: 0 0 auto;
+  font-size: 10px; font-weight: 600; letter-spacing: .08em;
+  padding: 1px 6px;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 99px;
+}
+.rank-me .crown {
+  font-size: 10px; font-weight: 600; letter-spacing: .08em;
+  padding: 1px 6px; margin-left: 4px;
+  color: var(--accent); border: 1px solid var(--accent); border-radius: 99px;
+}
+
+@media (max-width: 640px) {
+  /* 三个 tab 在 320px 上要放得下:30px 的间距会把「排行榜」挤出去 */
+  .nav-bar { padding: 8px 14px 0; gap: 18px; }
+  .navtab { font-size: 14px; letter-spacing: .06em; }
+  /* 窄屏三个入口竖着排。**不缩小去凑一行** —— 一行两个的话每个只剩 150px 宽 */
+  .home-modes { grid-template-columns: 1fr; gap: 10px; }
+  .home-card { min-height: 0; padding: 18px 18px 14px; }
+  .hc-t { font-size: 20px; }
+  .hc-d { padding-top: 11px; font-size: 12px; }
+  #home-nick { font-size: 16px; padding: 10px 13px; }
+  .bt-card { margin-top: 20px; padding: 18px 16px 16px; }
+  .bt-worth span { font-size: 46px; }
+  .bt-code { font-size: 32px; }
+  .bt-btns .btn { min-width: 0; }
+}
+
+/* 关掉动效,但**内容照常显示**。
+   ⚠️ 对战那条进度条也归这条管:reduce 下它直接跳,不做过渡 —— 但**照常走**,
+   它是分值的注脚,停了玩家就不知道还有多久掉档了。 */
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

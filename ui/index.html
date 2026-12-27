@@ -3,26 +3,31 @@
 <head>
 <meta charset="utf-8">
 <title>踢你妈 KYM · 足球数据中心</title>
-<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="club-days.css">
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="club-days.css"><link rel="stylesheet" href="kym-studio.css">
 </head>
 <body class="hub-mode">
 
-<!-- Native Frameless Top-Edge & Corner Resize Grips (fixes top-edge resize & double-click maximize) -->
+<!-- Native Frameless 8-Edge & Corner Resize Grips (full desktop resize + double-click maximize) -->
 <div class="win-resize-n" id="winResizeN" aria-hidden="true"></div>
+<div class="win-resize-s" onmousedown="startWinResize('s')" aria-hidden="true"></div>
+<div class="win-resize-w" onmousedown="startWinResize('w')" aria-hidden="true"></div>
+<div class="win-resize-e" onmousedown="startWinResize('e')" aria-hidden="true"></div>
 <div class="win-resize-nw" onmousedown="startWinResize('nw')" aria-hidden="true"></div>
 <div class="win-resize-ne" onmousedown="startWinResize('ne')" aria-hidden="true"></div>
+<div class="win-resize-sw" onmousedown="startWinResize('sw')" aria-hidden="true"></div>
+<div class="win-resize-se" onmousedown="startWinResize('se')" aria-hidden="true"></div>
 
 <!-- Frameless Minimalist Concept Header (Draggable Window Bar) -->
 <header id="titlebar">
   <!-- Hub Brand: 踢你妈 KICK YO MAMA Official Logo -->
   <div class="brand-box hub-only brand-kym" onclick="openHubTab('home')" ondblclick="event.stopPropagation();if(window.SevenMotion)SevenMotion.launchIntro({force:true})" title="返回比赛中心（双击重播开场动画）">
-    <img class="brand-wordmark kym" src="assets/brand/KYM-7.png" alt="踢你妈 KICK YO MAMA">
+    <img class="brand-wordmark kym" src="assets/brand/KYM-7.webp" alt="踢你妈 KICK YO MAMA">
   </div>
 
   <!-- Betting Brand: 赌你妈 BET YO MAMA Official Logo -->
   <div class="brand-box bet-only brand-bym" ondblclick="event.stopPropagation();if(window.SevenMotion)SevenMotion.play('both',{force:true})" title="双击预览完整双幕转场动画">
     <img class="logo-bet" id="logo" style="display:none">
-    <img class="brand-wordmark bym" src="assets/brand/BYM-7.png" alt="赌你妈 BET YO MAMA">
+    <img class="brand-wordmark bym" src="assets/brand/BYM-7.webp" alt="赌你妈 BET YO MAMA">
     <span class="bet-brand-sep"></span>
     <span class="bet-brand-sub">PRO · 实盘分析</span>
   </div>
@@ -38,6 +43,15 @@
     <button id="hubNavGame" onclick="openHubTab('game')">足一把</button>
     <button id="hubNavCr7" class="nav-meme nav-cr7" onclick="openHubTab('cr7')" title="阿伟罗今天进球了吗？">阿伟罗</button>
     <button id="hubNavUtd" class="nav-meme nav-utd" onclick="openHubTab('utd')" title="曼联今天换帅了吗？">曼联换帅</button>
+    <div class="ks-nav-pop" id="ksMemePop">
+      <button id="hubNavMore" class="nav-meme" onclick="event.stopPropagation();document.querySelector('#ksMemePop').classList.toggle('open')" title="更多整活专题、多屏监控墙与个人档案">整活宇宙 ▾</button>
+      <div class="ks-nav-menu">
+        <button type="button" onclick="document.querySelector('#ksMemePop').classList.remove('open');KymStudio.openMemePage('spurs')">🏆 热刺今天夺冠了吗？</button>
+        <button type="button" onclick="document.querySelector('#ksMemePop').classList.remove('open');KymStudio.openMemePage('chelsea')">🚌 切尔西大巴超载了吗？</button>
+        <button type="button" onclick="document.querySelector('#ksMemePop').classList.remove('open');KymStudio.openMultiWall(4)">📺 欧冠多屏监控墙</button>
+        <button type="button" onclick="document.querySelector('#ksMemePop').classList.remove('open');KymStudio.openPersonalProfile()">🎖️ 我的年度看球档案</button>
+      </div>
+    </div>
     <button id="hubNavFav" onclick="openHubTab('fav')">关注</button>
   </nav>
 
@@ -50,7 +64,7 @@
         <button id="smOdds" class="on" onclick="setSearchMode('odds')">盘口</button>
         <button id="smDqd" onclick="setSearchMode('dqd')">懂球帝</button>
       </div>
-      <button class="icon-circle hub-only" style="width:30px;height:30px" onclick="toggleHubSearch()" title="搜索球队、球员或资讯 (Ctrl+K)">
+      <button class="icon-circle hub-only" style="width:30px;height:30px" onclick="if(typeof DqdPro!=='undefined')DqdPro.openCmdPalette();else toggleHubSearch()" title="全局命令与速查面板 (Ctrl+K)">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       </button>
       <input id="q" placeholder="搜索赛事、联赛或球队">
@@ -62,12 +76,14 @@
     <span class="bet-status-inline bet-only" id="connPill"><i id="connDot" class="dot"></i><span id="state">未连接</span></span>
     <span id="clock" class="muted bet-only"></span>
 
-    <button class="icon-circle hub-only" style="width:32px;height:32px" onclick="openHubSettings()" title="设置、实时刷新与缓存管理">
+    <button class="icon-circle hub-only" style="width:30px;height:30px;font-size:13px" onclick="KymStudio?.openMultiWall(4)" title="欧冠之夜 · 多屏实况监控墙">📺</button>
+    <button class="icon-circle" style="width:30px;height:30px;font-size:13px" onclick="KymStudio?.toggleBossKey()" title="老板键：一键伪装代码终端 (Ctrl+Shift+B)">🕶</button>
+    <button class="icon-circle hub-only" style="width:32px;height:32px" onclick="openHubSettings()" title="设置、主队皮肤、音效与缓存管理">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     </button>
 
-    <button class="btn-bet hub-only" style="padding:4px 11px 4px 7px;font-size:13px;border-radius:10px" onclick="setAppMode('betting')" title="全屏转场进入「赌你妈」实盘盘口分析模块"><img class="btn-badge-ico" src="assets/brand/bym-badge.png" alt=""><span>赌你妈 ↗</span></button>
-    <button class="btn-ghost bet-only bet-back-pill" onclick="setAppMode('hub')" title="全屏转场返回「踢你妈」足球数据中心"><img class="btn-badge-ico" src="assets/brand/kym-badge.png" alt=""><span>踢你妈中心</span></button>
+    <button class="btn-bet hub-only" style="padding:4px 11px 4px 7px;font-size:13px;border-radius:10px" onclick="setAppMode('betting')" title="全屏转场进入「赌你妈」实盘盘口分析模块"><img class="btn-badge-ico" src="assets/brand/bym-badge.webp" alt=""><span>赌你妈 ↗</span></button>
+    <button class="btn-ghost bet-only bet-back-pill" onclick="setAppMode('hub')" title="全屏转场返回「踢你妈」足球数据中心"><img class="btn-badge-ico" src="assets/brand/kym-badge.webp" alt=""><span>踢你妈中心</span></button>
     <button class="btn bet-only" id="betLoginBtn" style="padding:5px 11px;font-size:12px" onclick="onBetLoginBtnClick()">🔐 登录开云</button>
     <button class="icon-circle bet-only" style="width:32px;height:32px" onclick="openAiModal()" title="AI / DeepSeek 模型与 API 设置">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -75,6 +91,9 @@
 
     <span class="win-sep"></span>
     <div class="win-ctrl">
+      <button class="wc-pin" id="winPinBtn" onclick="DqdPro.toggleWinPin()" title="窗口置顶（边看球边干活 · Alt+P）">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M11.6 3.4L14.6 6.4L12.4 8.6L12.8 11.4L11.4 12.8L8.4 9.8L4.4 13.8L3.4 14.6L4.2 13.6L8.2 9.6L5.2 6.6L6.6 5.2L9.4 5.6L11.6 3.4Z"/></svg>
+      </button>
       <button class="wc-min" onclick="winAction('min')" title="最小化">
         <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3.5" y1="11.5" x2="14.5" y2="11.5"/></svg>
       </button>
@@ -113,9 +132,13 @@
     <!-- 1:1 Concept Full-Bleed Club / Team Detail Stage (俱乐部档案与阵容) -->
     <div class="team-stage" id="teamStage" style="display:none"></div>
 
-    <!-- Satirical Meme Modules: 阿伟罗今天进球了吗？ & 曼联今天换帅了吗？ -->
+    <!-- Satirical Meme Modules: 阿伟罗今天进球了吗？ & 曼联今天换帅了吗？ & 整活宇宙 -->
     <div class="cr7-stage" id="cr7Stage" style="display:none"></div>
     <div class="utd-stage" id="utdStage" style="display:none"></div>
+    <div class="meme-uni-stage" id="memeUniStage" style="display:none"></div>
+
+    <!-- Pure Local Offline Football Mini-Game Suite (足一把 / 看转会猜球员 / 生涯模拟器) -->
+    <div class="game-stage" id="gameStage" style="display:none"></div>
 
     <!-- Elevated Glass Sheet (News / Game / Fav / Article) -->
     <div class="glass-sheet" id="hubSheet" style="display:none">
@@ -138,7 +161,9 @@
     <button id="navToday" onclick="setMarketBoard('today')"><span class="rail-ico">📅</span>今日未开<span class="cnt" id="cntToday">0</span></button>
     <button id="navEarly" onclick="setMarketBoard('early')"><span class="rail-ico">🌅</span>早盘未开<span class="cnt" id="cntEarly">0</span></button>
     <button id="navParlay" onclick="setWorkspace('parlay')"><span class="rail-ico">🎟</span>智能打串<span class="cnt parlay-cnt" id="cntParlay">0</span></button>
+    <button id="navLedger" onclick="setWorkspace('ledger')"><span class="rail-ico">📒</span>模拟账本<span class="cnt" id="cntLedger">0</span></button>
     <button id="navAna" onclick="setWorkspace('ana')"><span class="rail-ico">📊</span>深度盘口<span class="cnt" id="cntMkt">0</span></button>
+    <button id="navDqdOdds" onclick="setWorkspace('dqd_odds')"><span class="rail-ico">🏛</span>百家欧亚盘<span class="cnt free-cnt">免登</span></button>
     <button id="navDqd" onclick="setWorkspace('dqd')"><span class="rail-ico">📖</span>懂球帝资料库</button>
     <button id="navFav" onclick="pickFav()"><span class="rail-ico">☆</span>我的关注<span class="cnt" id="cntFav">0</span></button>
 
@@ -302,10 +327,12 @@
 <!-- Floating Broadcast Toast Notifications (Kickoff Reminders & Live Sync) -->
 <div id="toastDock" class="toast-dock" aria-live="polite"></div>
 
+<script src="ratings.js"></script>
+<script src="match-view.js"></script>
 <script src="betting.js"></script>
 <script src="effects/atmosphere.js"></script>
 <script src="effects/cr7-breath.js"></script>
-<script src="club-days.js"></script><script src="hub.js"></script>
+<script src="club-days.js"></script><script src="dqd-pro.js"></script><script src="kym-studio.js"></script><script src="hub.js"></script>
 <script src="kym240.js"></script>
 <script src="seven-motion.js"></script>
 </body>

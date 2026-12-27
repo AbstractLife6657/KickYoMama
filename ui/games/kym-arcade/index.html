@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>踢你妈原创小游戏厅</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{min-height:100%;background:transparent;color:#f0fdf4;font-family:"Microsoft YaHei UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  body{padding:22px 28px 40px}
+  .wrap{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+  .card{background:rgba(7,24,19,.76);border:1px solid rgba(110,231,183,.18);border-radius:16px;padding:20px 24px;backdrop-filter:blur(18px);box-shadow:0 16px 44px rgba(0,0,0,.38)}
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .sp{flex:1}
+  .pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700;background:rgba(52,211,153,.16);color:#6ee7b7;border:1px solid rgba(74,222,128,.35)}
+  .pill.gold{background:rgba(250,204,21,.16);color:#fde047;border-color:rgba(250,204,21,.4)}
+  .pill.rose{background:rgba(244,63,94,.16);color:#fda4af;border-color:rgba(244,63,94,.4)}
+  .btn{padding:8px 16px;border-radius:10px;border:1px solid rgba(74,222,128,.45);background:linear-gradient(135deg,#34d399,#059669);color:#03150e;font-weight:800;font-size:13px;cursor:pointer;transition:all .16s}
+  .btn:hover{filter:brightness(1.1);transform:translateY(-1px)}
+  .btn-g{padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#e2e8f0;font-weight:600;font-size:13px;cursor:pointer;transition:all .16s}
+  .btn-g:hover{border-color:#34d399;color:#fff}
+  h1{font-size:26px;font-weight:900;letter-spacing:.5px}
+  .muted{color:#94b8a8;font-size:13px}
+  /* Search Autocomplete */
+  .sbox{position:relative;max-width:480px;width:100%}
+  .sbox input{width:100%;padding:11px 14px;border-radius:11px;border:1px solid rgba(110,231,183,.3);background:rgba(4,16,13,.88);color:#fff;font-size:14px;outline:none}
+  .sbox input:focus{border-color:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.16)}
+  .sug{position:absolute;top:calc(100% + 6px);left:0;right:0;max-height:240px;overflow:auto;background:rgba(5,19,16,.97);border:1px solid rgba(110,231,183,.28);border-radius:11px;z-index:50;box-shadow:0 16px 40px rgba(0,0,0,.6)}
+  .sug button{width:100%;text-align:left;padding:9px 13px;background:transparent;border:0;border-bottom:1px solid rgba(255,255,255,.06);color:#f0fdf4;cursor:pointer;display:flex;justify-content:space-between;font-size:13px}
+  .sug button:hover{background:rgba(52,211,153,.18)}
+  .sug small{color:#86a89b}
+  /* Hints & Quotes */
+  .hints{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .hint-chip{padding:5px 11px;border-radius:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);font-size:12.5px;color:#e2e8f0}
+  .quote-card{padding:16px 20px;border-radius:13px;background:rgba(4,14,12,.72);border-left:4px solid #facc15;font-size:16px;line-height:1.7;color:#f8fafc;margin:8px 0}
+  .quote-card b{background:#facc15;color:#08100d;padding:0 6px;border-radius:4px;font-weight:900}
+  .tries{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .try-x{padding:4px 10px;border-radius:8px;background:rgba(244,63,94,.16);border:1px solid rgba(244,63,94,.35);color:#fecdd3;font-size:12px}
+  /* Gacha Pack & 4-3-3 Pitch */
+  .pack-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:12px}
+  .pcard{padding:11px 10px;border-radius:12px;text-align:center;border:1px solid rgba(255,255,255,.14);background:rgba(8,24,20,.86);animation:flipIn .42s ease both;cursor:pointer;transition:transform .16s}
+  .pcard:hover{transform:translateY(-3px)}
+  .pcard.gold{border-color:rgba(250,204,21,.65);background:linear-gradient(155deg,rgba(120,86,12,.45),rgba(14,18,12,.92));box-shadow:0 0 20px rgba(250,204,21,.22)}
+  .pcard.epic{border-color:rgba(192,132,252,.55);background:linear-gradient(155deg,rgba(88,28,135,.42),rgba(10,14,22,.92))}
+  .pcard .ovr{font-size:24px;font-weight:900;font-style:italic;color:#fde047}
+  .pcard.epic .ovr{color:#d8b4fe}
+  .pcard .nm{font-size:13.5px;font-weight:800;color:#fff;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pcard .meta{font-size:11px;color:#94b8a8;margin-top:2px}
+  @keyframes flipIn{from{opacity:0;transform:rotateY(72deg) scale(.88)}to{opacity:1;transform:none}}
+  .pitch{
+    margin-top:14px;border-radius:16px;padding:18px 16px;border:1px solid rgba(74,222,128,.32);
+    background:repeating-linear-gradient(0deg,rgba(16,84,54,.44) 0 42px,rgba(12,68,43,.44) 42px 84px);
+    display:flex;flex-direction:column;gap:16px;
+  }
+  .pitch-row{display:flex;justify-content:space-evenly;gap:10px;flex-wrap:wrap}
+  .slot{min-width:118px;padding:8px 10px;border-radius:10px;background:rgba(4,16,12,.84);border:1px solid rgba(110,231,183,.3);text-align:center}
+  .slot.gold{border-color:#facc15;box-shadow:0 0 14px rgba(250,204,21,.22)}
+  .slot small{display:block;font-size:10.5px;color:#6ee7b7;font-weight:700}
+  .slot b{display:block;font-size:13px;color:#fff;margin-top:2px}
+  .slot span{display:block;font-size:10.5px;color:#94b8a8}
+  ::-webkit-scrollbar{width:7px;height:7px}
+  ::-webkit-scrollbar-thumb{background:rgba(128,150,140,.32);border-radius:99px}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script src="../zuyiba/players.js"></script>
+<script>
+(() => {
+  'use strict';
+  const params = new URLSearchParams(location.search);
+  let mode = params.get('mode') || 'mv-guess';
+  const ALL_P = Array.isArray(window.PLAYERS) ? window.PLAYERS : [];
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, k => '&#' + k.charCodeAt(0) + ';');
+
+  // Shortcut passthrough to parent app
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') { e.preventDefault(); window.parent?.DqdPro?.openCmdPalette?.(); }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && String(e.key).toLowerCase() === 'b') { e.preventDefault(); window.parent?.KymStudio?.toggleBossKey?.(); }
+  });
+
+  function openProfile(cn, en) { window.parent?.openPlayerFromGame?.(cn || '', en || ''); }
+
+  // =========================================================================
+  // 1. 看身价过山车曲线猜球星 (26 Legendary Market-Value Rollercoasters)
+  // =========================================================================
+  const MV_POOL = [
+    { cn:'阿扎尔', en:'Eden Hazard', nat:'比利时', pos:'前锋', club:'切尔西 → 皇马', peak:'€150M (2018)', pts:[[19,12],[21,32],[23,48],[25,70],[27,150],[28,120],[29,60],[30,25],[31,12],[32,5]] },
+    { cn:'库蒂尼奥', en:'Philippe Coutinho', nat:'巴西', pos:'中场', club:'利物浦 → 巴萨', peak:'€150M (2018)', pts:[[20,10],[22,25],[24,45],[26,150],[27,90],[28,50],[29,20],[30,10],[32,4.5]] },
+    { cn:'博格巴', en:'Paul Pogba', nat:'法国', pos:'中场', club:'尤文 → 曼联', peak:'€100M (2019)', pts:[[19,12],[21,45],[23,80],[25,90],[26,100],[28,60],[29,35],[30,15],[31,5]] },
+    { cn:'内马尔', en:'Neymar', nat:'巴西', pos:'前锋', club:'巴萨 → 巴黎 → 利雅得新月', peak:'€180M (2018)', pts:[[19,30],[21,60],[23,100],[25,150],[26,180],[28,128],[30,75],[31,45],[32,15]] },
+    { cn:'梅西', en:'Lionel Messi', nat:'阿根廷', pos:'前锋', club:'巴萨 → 巴黎 → 迈阿密国际', peak:'€180M (2018)', pts:[[19,40],[22,80],[25,120],[28,120],[30,180],[33,80],[35,50],[37,20]] },
+    { cn:'C罗', en:'Cristiano Ronaldo', nat:'葡萄牙', pos:'前锋', club:'曼联 → 皇马 → 尤文 → 利雅得胜利', peak:'€120M (2014)', pts:[[20,25],[23,60],[26,90],[29,120],[32,100],[34,75],[36,45],[38,15],[40,12]] },
+    { cn:'姆巴佩', en:'Kylian Mbappe', nat:'法国', pos:'前锋', club:'摩纳哥 → 巴黎 → 皇马', peak:'€200M (2018)', pts:[[17,10],[18,90],[19,200],[21,180],[23,160],[25,180],[27,170]] },
+    { cn:'哈兰德', en:'Erling Haaland', nat:'挪威', pos:'前锋', club:'萨尔茨堡 → 多特 → 曼城', peak:'€200M (2024)', pts:[[18,5],[19,45],[20,110],[21,150],[22,170],[23,180],[24,200],[26,195]] },
+    { cn:'亚马尔', en:'Lamine Yamal', nat:'西班牙', pos:'前锋', club:'巴塞罗那', peak:'€180M (2025)', pts:[[16,25],[16.5,75],[17,120],[17.5,150],[18,180],[19,190]] },
+    { cn:'贝林厄姆', en:'Jude Bellingham', nat:'英格兰', pos:'中场', club:'多特 → 皇马', peak:'€180M (2024)', pts:[[17,27],[18,75],[19,110],[20,180],[21,180],[23,170]] },
+    { cn:'维尼修斯', en:'Vinicius Junior', nat:'巴西', pos:'前锋', club:'皇家马德里', peak:'€200M (2024)', pts:[[18,35],[19,70],[20,40],[21,100],[22,120],[23,150],[24,200],[26,185]] },
+    { cn:'贝尔', en:'Gareth Bale', nat:'威尔士', pos:'前锋', club:'热刺 → 皇马', peak:'€90M (2016)', pts:[[20,15],[22,40],[24,80],[27,90],[29,60],[30,28],[31,18],[32,3]] },
+    { cn:'桑乔', en:'Jadon Sancho', nat:'英格兰', pos:'前锋', club:'多特 → 曼联 → 切尔西', peak:'€130M (2020)', pts:[[18,45],[19,100],[20,130],[21,100],[22,60],[23,32],[24,25],[26,28]] },
+    { cn:'安东尼', en:'Antony', nat:'巴西', pos:'前锋', club:'阿贾克斯 → 曼联', peak:'€75M (2022)', pts:[[20,18],[21,35],[22,75],[23,50],[24,25],[25,20],[26,22]] },
+    { cn:'阿里', en:'Dele Alli', nat:'英格兰', pos:'中场', club:'热刺 → 埃弗顿', peak:'€100M (2018)', pts:[[19,12],[20,45],[21,80],[22,100],[23,80],[24,38],[25,18],[27,5],[28,2]] },
+    { cn:'萨拉赫', en:'Mohamed Salah', nat:'埃及', pos:'前锋', club:'罗马 → 利物浦', peak:'€150M (2018)', pts:[[21,12],[23,27],[25,80],[26,150],[28,120],[30,80],[32,55],[34,40]] },
+    { cn:'凯恩', en:'Harry Kane', nat:'英格兰', pos:'前锋', club:'热刺 → 拜仁', peak:'€150M (2018)', pts:[[21,15],[22,40],[24,120],[25,150],[27,120],[29,90],[30,110],[32,90]] },
+    { cn:'德布劳内', en:'Kevin De Bruyne', nat:'比利时', pos:'中场', club:'狼堡 → 曼城', peak:'€150M (2018)', pts:[[21,15],[23,45],[25,65],[27,150],[29,120],[31,80],[33,45],[35,20]] },
+    { cn:'罗德里', en:'Rodri', nat:'西班牙', pos:'中场', club:'马竞 → 曼城', peak:'€130M (2024)', pts:[[21,25],[22,60],[24,70],[26,90],[27,110],[28,130],[30,115]] },
+    { cn:'帕尔默', en:'Cole Palmer', nat:'英格兰', pos:'中场', club:'曼城 → 切尔西', peak:'€130M (2025)', pts:[[20,15],[21,45],[22,90],[23,130],[24,135]] },
+    { cn:'佩德里', en:'Pedri', nat:'西班牙', pos:'中场', club:'巴塞罗那', peak:'€120M (2025)', pts:[[17,15],[18,70],[19,90],[20,100],[21,80],[22,100],[23,120]] },
+    { cn:'登贝莱', en:'Ousmane Dembele', nat:'法国', pos:'前锋', club:'多特 → 巴萨 → 巴黎', peak:'€120M (2019)', pts:[[19,33],[20,80],[21,120],[23,50],[24,30],[25,60],[27,60],[29,75]] },
+    { cn:'本泽马', en:'Karim Benzema', nat:'法国', pos:'前锋', club:'里昂 → 皇马 → 吉达联合', peak:'€60M (2016)', pts:[[21,35],[25,45],[28,60],[31,40],[34,35],[36,15],[38,7]] },
+    { cn:'卢卡库', en:'Romelu Lukaku', nat:'比利时', pos:'前锋', club:'曼联 → 国米 → 切尔西 → 那不勒斯', peak:'€100M (2021)', pts:[[20,25],[24,85],[26,75],[28,100],[29,55],[30,30],[32,25]] },
+  ];
+
+  let mvAns = null, mvTries = [], mvOver = false, mvStreak = 0;
+  function newMvRound() {
+    mvAns = MV_POOL[Math.floor(Math.random() * MV_POOL.length)];
+    mvTries = []; mvOver = false;
+    renderMv();
+  }
+  function drawMvSvg(pts, revealed) {
+    const W = 860, H = 260, pL = 56, pR = 24, pT = 24, pB = 34;
+    const minA = Math.min(...pts.map(p => p[0])), maxA = Math.max(...pts.map(p => p[0]));
+    const maxV = Math.max(40, ...pts.map(p => p[1])) * 1.12;
+    const xOf = a => pL + ((a - minA) / Math.max(1, maxA - minA)) * (W - pL - pR);
+    const yOf = v => pT + (1 - v / maxV) * (H - pT - pB);
+    const poly = pts.map(p => xOf(p[0]).toFixed(1) + ',' + yOf(p[1]).toFixed(1)).join(' ');
+    const area = xOf(pts[0][0]).toFixed(1) + ',' + (H - pB) + ' ' + poly + ' ' + xOf(pts[pts.length - 1][0]).toFixed(1) + ',' + (H - pB);
+    const peak = pts.reduce((a, b) => b[1] > a[1] ? b : a, pts[0]);
+    const grid = [0.25, 0.5, 0.75, 1].map(r => {
+      const v = maxV * r, y = yOf(v);
+      return `<line x1="${pL}" y1="${y.toFixed(1)}" x2="${W - pR}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,.08)" stroke-dasharray="4,4"/><text x="${pL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#7da397" font-size="11">€${Math.round(v)}M</text>`;
+    }).join('');
+    const xLbl = pts.map(p => `<text x="${xOf(p[0]).toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="#7da397" font-size="11">${Math.floor(p[0])}岁</text>`).join('');
+    const dots = pts.map(p => `<circle cx="${xOf(p[0]).toFixed(1)}" cy="${yOf(p[1]).toFixed(1)}" r="${p === peak ? 6 : 4}" fill="${p === peak ? '#facc15' : '#4ade80'}" stroke="#04150e" stroke-width="2"/>`).join('');
+    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
+      <defs><linearGradient id="mvG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#34d399" stop-opacity=".35"/><stop offset="100%" stop-color="#34d399" stop-opacity="0"/></linearGradient></defs>
+      ${grid}${xLbl}
+      <polygon points="${area}" fill="url(#mvG)"/>
+      <polyline points="${poly}" fill="none" stroke="#4ade80" stroke-width="3.2" stroke-linejoin="round"/>
+      ${dots}
+      <text x="${xOf(peak[0]).toFixed(1)}" y="${(yOf(peak[1]) - 11).toFixed(1)}" text-anchor="middle" fill="#fde047" font-size="12" font-weight="800">巅峰 €${peak[1]}M</text>
+      ${revealed ? `<text x="${W - pR - 6}" y="${pT + 14}" text-anchor="end" fill="#fff" font-size="16" font-weight="900">${esc(mvAns.cn)} (${esc(mvAns.en)})</text>` : ''}
+    </svg>`;
+  }
+  function submitMv(nameCn) {
+    if (mvOver || !mvAns) return;
+    const ok = nameCn === mvAns.cn || nameCn.toLowerCase() === mvAns.en.toLowerCase();
+    if (ok) { mvOver = true; mvStreak++; }
+    else { mvTries.push(nameCn); if (mvTries.length >= 5) { mvOver = true; mvStreak = 0; } }
+    renderMv();
+  }
+  function renderMv() {
+    const hints = [];
+    if (mvTries.length >= 1 || mvOver) hints.push('🌍 国籍：' + mvAns.nat);
+    if (mvTries.length >= 2 || mvOver) hints.push('📌 位置：' + mvAns.pos);
+    if (mvTries.length >= 3 || mvOver) hints.push('📈 峰值：' + mvAns.peak);
+    if (mvTries.length >= 4 || mvOver) hints.push('🏟 生涯路线：' + mvAns.club);
+    const won = mvOver && !mvTries.includes(mvAns.cn) && mvTries.length < 5;
+    document.querySelector('#app').innerHTML = `
+      <div class="card">
+        <div class="row">
+          <div><span class="pill gold">踢你妈原创玩法</span><h1 style="margin-top:6px">📉 看身价过山车曲线猜球星</h1></div>
+          <span class="sp"></span>
+          <span class="pill">当前连胜 ${mvStreak}</span>
+          <button class="btn-g" onclick="Arcade.newMv()">↻ 换一条曲线</button>
+        </div>
+        <p class="muted" style="margin-top:6px">凭德转身价随年龄的暴涨/暴跌走势猜出球星！每猜错 1 次解锁一条新线索（共 5 次机会）。</p>
+        <div style="margin-top:14px;background:rgba(2,12,10,.65);border-radius:12px;padding:10px;border:1px solid rgba(110,231,183,.14)">${drawMvSvg(mvAns.pts, mvOver)}</div>
+        <div class="hints">${hints.length ? hints.map(h => `<span class="hint-chip">${esc(h)}</span>`).join('') : '<span class="muted">💡 提示：直接观察巅峰身价高度与断崖/起步年龄！</span>'}</div>
+        ${!mvOver ? `<div class="row" style="margin-top:14px"><div class="sbox"><input id="arcIn" placeholder="输入球星中/英文名（剩余 ${5 - mvTries.length} 次机会）…" oninput="Arcade.filterSug(this.value,'mv')" onkeydown="Arcade.keySug(event,'mv')"><div id="arcSug" class="sug" style="display:none"></div></div><button class="btn-g" onclick="Arcade.giveUpMv()">放弃看答案</button></div>` : `
+          <div class="row" style="margin-top:16px;padding:12px 16px;border-radius:12px;background:${won ? 'rgba(16,185,129,.18)' : 'rgba(244,63,94,.16)'};border:1px solid ${won ? 'rgba(74,222,128,.4)' : 'rgba(244,63,94,.4)'}">
+            <b style="font-size:16px">${won ? '🎉 猜中了！' : '💀 正确答案：'} ${esc(mvAns.cn)}（${esc(mvAns.en)}）</b>
+            <span class="sp"></span>
+            <button class="btn-g" onclick="Arcade.openP('${esc(mvAns.cn)}','${esc(mvAns.en)}')">↗ 查看懂球帝档案</button>
+            <button class="btn" onclick="Arcade.newMv()">下一题 →</button>
+          </div>`}
+        ${mvTries.length ? `<div class="tries">${mvTries.map(t => `<span class="try-x">✕ ${esc(t)}</span>`).join('')}</div>` : ''}
+      </div>`;
+    setTimeout(() => document.querySelector('#arcIn')?.focus(), 30);
+  }
+
+  // =========================================================================
+  // 2. 看高赞神评猜球星 (26 Classic Redacted Football Meme Quotes)
+  // =========================================================================
+  const CM_POOL = [
+    { cn:'安东尼', en:'Antony', hint:'巴西 · 边锋 · 曼联', quotes:['“███ 这一招原地 720 度陀螺转圈，直接把防守球员和自己的球权一起转没了。”', '“一亿欧元买的圆规，画出来的圆确实比别人标准。”', '“左脚是用来射门的，右脚纯纯用来站立保持平衡的。”'] },
+    { cn:'马奎尔', en:'Harry Maguire', hint:'英格兰 · 中卫 · 曼联', quotes:['“航母掉头需要三海里，███ 补防需要下半场。”', '“别人是防守型中卫，███ 是全队最具威胁的禁区门前抢点手（不分敌我）。”', '“别黑了，绝境头球救主的时候还得看我们大头 ███！”'] },
+    { cn:'努涅斯', en:'Darwin Nunez', hint:'乌拉圭 · 中锋 · 利物浦', quotes:['“球门有 7.32 米宽，███ 却总能精准命中只有 12 厘米粗的门柱。”', '“跑位是世界级，停球和单刀是喜剧级，看 ███ 踢球像开盲盒。”', '“门框年度最佳代言人，一赛季能把横梁敲出包浆。”'] },
+    { cn:'卢卡库', en:'Romelu Lukaku', hint:'比利时 · 中锋', quotes:['“███ 的第一脚停球，通常就是对方门将的球门球。”', '“决赛门线前替对手挡出队友必进球的名场面，███ 独一档。”', '“被称为小魔兽，但在欧冠决赛夜总能化身对方最强中卫。”'] },
+    { cn:'C罗', en:'Cristiano Ronaldo', hint:'葡萄牙 · 7号 · 千球执念', quotes:['“40 岁还在为了第 1000 球拼命抢点，███ 对进球的执念人类独一份。”', '“欧冠淘汰赛逆转之王，标志性的腾空转身 SIUUU 响彻全欧洲。”', '“任意球电梯球划破夜空，自律到只吃水煮鸡胸肉的男人。”'] },
+    { cn:'梅西', en:'Lionel Messi', hint:'阿根廷 · 10号 · 八金球', quotes:['“别人过人靠变向，███ 散着步突然沉肩加速就过掉整条防线。”', '“卢赛尔球场亲吻大力神杯的那一刻，███ 完成了足球世界的终极通关。”', '“上帝视角手术刀直塞 + 8 座金球奖，球王不需要任何修饰词。”'] },
+    { cn:'阿扎尔', en:'Eden Hazard', hint:'比利时 · 边锋 · 汉堡', quotes:['“切尔西时期的英超过人王，去伯纳乌之后成了全队最快乐的汉堡品鉴师。”', '“拿着顶薪躺拿欧冠奖杯，███ 完美诠释了什么叫躺赢人生。”', '“在斯坦福桥他是扎球王，在马德里他成了队医室 VIP。”'] },
+    { cn:'姆巴佩', en:'Kylian Mbappe', hint:'法国 · 前锋 · 忍者神龟', quotes:['“世界杯决赛上演帽子戏法却没拿冠军，███ 一个人扛着高卢雄鸡跑。”', '“启动速度像按了氮气加速，越位线是他最熟悉的邻居。”', '“从儿皇梦拉扯了五年，终于穿上白色战袍成为伯纳乌新王。”'] },
+    { cn:'哈兰德', en:'Erling Haaland', hint:'挪威 · 中锋 · 吃饼魔人', quotes:['“全场触球 14 次，进 3 个球，███ 证明了足球不需要花哨盘带。”', '“长得像北欧魔人布欧，在英超首赛季就轰进 36 球打破纪录。”', '“只要把球传进小禁区，███ 就会以各种违背人体工学的姿势塞进网窝。”'] },
+    { cn:'内马尔', en:'Neymar', hint:'巴西 · 10号 · 桑巴精灵', quotes:['“彩虹过人写意潇洒，但一到妹妹生日附近，███ 的伤病就会准时报道。”', '“在地上翻滚的圈数可以申请吉尼斯世界纪录，但健康时的球感确实是天选。”', '“MSN 组合的左翼精灵，2.22 亿欧转会费至今无人打破。”'] },
+    { cn:'凯恩', en:'Harry Kane', hint:'英格兰 · 中锋 · 进球机器', quotes:['“每年金靴拿到手软，却因为著名的冠军玄学被全网心疼了十几年。”', '“能当 9 号暴力抽射，还能回撤当 10 号送出 40 米精准长传，███ 是最全能中锋。”', '“为了拿一座冠军离开白鹿巷去慕尼黑，结果第一年撞上不败药厂。”'] },
+    { cn:'亚马尔', en:'Lamine Yamal', hint:'西班牙 · 边锋 · 07后小孩哥', quotes:['“白天在酒店写初中暑假作业，晚上在欧洲杯半决赛轰出世界波，███ 太离谱了！”', '“17 岁身价飙到 1.8 亿欧，同龄人还在打排位，███ 已经捧起德劳内杯。”', '“拉玛西亚又出了一个左脚逆足内切兜射的超级天才。”'] },
+    { cn:'伊布拉希莫维奇', en:'Zlatan Ibrahimovic', hint:'瑞典 · 中锋 · 上帝', quotes:['“不是 ███ 没拿过欧冠，是欧冠配不上 ███。”', '“35 米外背身倒钩破英格兰球门，把跆拳道黑带完美融进足球的男人。”', '“永远用第三人称称呼自己，霸气语录够出一整本厚书。”'] },
+    { cn:'维尼修斯', en:'Vinicius Junior', hint:'巴西 · 7号 · 皇马左翼', quotes:['“两场欧冠决赛都有进球，左路一条龙爆破令所有右后卫闻风丧胆。”', '“论踢球是顶级爆点，论在场上和对手/看台对线的激情更是拉满。”', '“从刚加盟时被本泽马吐槽‘别传给他’，一路逆袭成世界足球先生。”'] },
+    { cn:'拉莫斯', en:'Sergio Ramos', hint:'西班牙 · 中卫 · 9248', quotes:['“92 分 48 秒绝平头球改写欧冠历史，███ 是锋卫摇摆人的鼻祖。”', '“五大联赛红牌历史纪录保持者，但绝境角球时全队最指望的还是他。”', '“水爷插上抢点的时候，对面中锋都得回来帮忙盯人。”'] },
+    { cn:'穆勒', en:'Thomas Muller', hint:'德国 · 空间阅读者 · 拜仁', quotes:['“看起来像跑着步随时会散架，但总能出现在禁区最致命的空当，███ 是空间阅读大师。”', '“足球场上最欢乐的二娃，连拿两次三冠王的拜仁活化石。”', '“别人踢球靠爆发力，███ 踢球靠脑子和自带的喜剧天赋。”'] },
+  ];
+
+  let cmAns = null, cmTries = [], cmOver = false, cmStreak = 0;
+  function newCmRound() { cmAns = CM_POOL[Math.floor(Math.random() * CM_POOL.length)]; cmTries = []; cmOver = false; renderCm(); }
+  function submitCm(nameCn) {
+    if (cmOver || !cmAns) return;
+    const ok = nameCn === cmAns.cn || nameCn.toLowerCase() === cmAns.en.toLowerCase();
+    if (ok) { cmOver = true; cmStreak++; }
+    else { cmTries.push(nameCn); if (cmTries.length >= 4) { cmOver = true; cmStreak = 0; } }
+    renderCm();
+  }
+  function renderCm() {
+    const showN = cmOver ? 3 : Math.min(3, cmTries.length + 1);
+    const won = cmOver && !cmTries.includes(cmAns.cn) && cmTries.length < 4;
+    const fmtQ = q => esc(q).replaceAll('███', cmOver ? `<b>${esc(cmAns.cn)}</b>` : '<b>███</b>');
+    document.querySelector('#app').innerHTML = `
+      <div class="card">
+        <div class="row">
+          <div><span class="pill rose">踢你妈原创玩法</span><h1 style="margin-top:6px">💬 看高赞神评猜球星</h1></div>
+          <span class="sp"></span>
+          <span class="pill">当前连胜 ${cmStreak}</span>
+          <button class="btn-g" onclick="Arcade.newCm()">↻ 换一位球星</button>
+        </div>
+        <p class="muted" style="margin-top:6px">根据打码的经典球迷神评猜出球星！每猜错 1 次解锁下一条神评（共 4 次机会）。</p>
+        <div style="margin-top:14px">${cmAns.quotes.slice(0, showN).map((q, i) => `<div class="quote-card"><span class="pill gold" style="margin-right:8px">神评 #${i + 1}</span>${fmtQ(q)}</div>`).join('')}</div>
+        ${(cmTries.length >= 2 || cmOver) ? `<div class="hints"><span class="hint-chip">🔎 身份线索：${esc(cmAns.hint)}</span></div>` : ''}
+        ${!cmOver ? `<div class="row" style="margin-top:14px"><div class="sbox"><input id="arcIn" placeholder="输入球星中/英文名（剩余 ${4 - cmTries.length} 次机会）…" oninput="Arcade.filterSug(this.value,'cm')" onkeydown="Arcade.keySug(event,'cm')"><div id="arcSug" class="sug" style="display:none"></div></div><button class="btn-g" onclick="Arcade.giveUpCm()">放弃看答案</button></div>` : `
+          <div class="row" style="margin-top:16px;padding:12px 16px;border-radius:12px;background:${won ? 'rgba(16,185,129,.18)' : 'rgba(244,63,94,.16)'};border:1px solid ${won ? 'rgba(74,222,128,.4)' : 'rgba(244,63,94,.4)'}">
+            <b style="font-size:16px">${won ? '🎉 一针见血！正是' : '💀 答案揭晓：'} ${esc(cmAns.cn)}（${esc(cmAns.en)}）</b>
+            <span class="sp"></span>
+            <button class="btn-g" onclick="Arcade.openP('${esc(cmAns.cn)}','${esc(cmAns.en)}')">↗ 查看懂球帝档案</button>
+            <button class="btn" onclick="Arcade.newCm()">下一题 →</button>
+          </div>`}
+        ${cmTries.length ? `<div class="tries">${cmTries.map(t => `<span class="try-x">✕ ${esc(t)}</span>`).join('')}</div>` : ''}
+      </div>`;
+    setTimeout(() => document.querySelector('#arcIn')?.focus(), 30);
+  }
+
+  // Shared Autocomplete across 1,141 local players + extra pool
+  let sugList = [];
+  function filterSug(q, kind) {
+    const box = document.querySelector('#arcSug');
+    if (!box) return;
+    const kw = String(q || '').trim().toLowerCase();
+    if (!kw) { box.style.display = 'none'; sugList = []; return; }
+    const pool = kind === 'mv' ? MV_POOL : CM_POOL;
+    const seen = new Set();
+    const hits = [];
+    for (const p of pool) {
+      if (p.cn.toLowerCase().includes(kw) || p.en.toLowerCase().includes(kw)) {
+        seen.add(p.cn); hits.push({ cn: p.cn, en: p.en, sub: p.club || p.hint || '' });
+      }
+    }
+    for (const p of ALL_P) {
+      if (hits.length >= 10) break;
+      if (seen.has(p.cnName)) continue;
+      const hay = [p.cnName, p.name, ...(p.aliases || [])].join(' ').toLowerCase();
+      if (hay.includes(kw)) { seen.add(p.cnName); hits.push({ cn: p.cnName, en: p.name, sub: (p.club || '') + ' · ' + (p.position || '') }); }
+    }
+    sugList = hits.slice(0, 8);
+    if (!sugList.length) { box.style.display = 'none'; return; }
+    box.style.display = 'block';
+    box.innerHTML = sugList.map(h => `<button type="button" onmousedown="Arcade.pickSug('${esc(h.cn)}','${kind}')"><span>${esc(h.cn)}</span><small>${esc(h.en)} · ${esc(h.sub)}</small></button>`).join('');
+  }
+  function keySug(e, kind) {
+    if (e.key === 'Enter' && sugList.length) { e.preventDefault(); pickSug(sugList[0].cn, kind); }
+  }
+  function pickSug(cn, kind) {
+    if (kind === 'mv') submitMv(cn);
+    else submitCm(cn);
+  }
+
+  // =========================================================================
+  // 3. 足坛盲盒十连抽 · 梦幻 11 人 (4-3-3 Squad Gacha using 1,141 local players!)
+  // =========================================================================
+  let lastPack = [], squad = { GK: [], DF: [], MF: [], FW: [] };
+  const CORE = ALL_P.filter(p => !p.scope);
+  function cardTier(p) {
+    const u = Number(p.ucl || 0), w = Number(p.wcTitle || 0);
+    if (u >= 2 || w >= 1) return { cls: 'gold', ovr: Math.min(98, 88 + u * 2 + w * 4), lbl: '传奇金卡' };
+    if (u === 1 || ['皇家马德里','巴塞罗那','曼城','阿森纳','利物浦','拜仁慕尼黑','巴黎圣日耳曼','国际米兰','切尔西','曼联','尤文图斯','AC米兰'].includes(p.club)) {
+      return { cls: 'epic', ovr: 83 + (Math.abs((p.birthYear || 2000) * 7 + (p.number || 1)) % 7), lbl: '史诗紫卡' };
+    }
+    return { cls: 'std', ovr: 76 + (Math.abs((p.birthYear || 2000) * 3 + (p.number || 1)) % 7), lbl: '精英绿卡' };
+  }
+  function pullPack() {
+    const src = CORE.length ? CORE : ALL_P;
+    lastPack = [];
+    const picked = new Set();
+    while (lastPack.length < 10 && picked.size < src.length) {
+      const p = src[Math.floor(Math.random() * src.length)];
+      if (picked.has(p.name)) continue;
+      picked.add(p.name);
+      lastPack.push(Object.assign({ tier: cardTier(p) }, p));
+    }
+    lastPack.sort((a, b) => b.tier.ovr - a.tier.ovr);
+    renderGacha();
+  }
+  function autoDraft11() {
+    const src = CORE.length ? CORE : ALL_P;
+    const pickPos = (pos, n) => {
+      const list = src.filter(p => p.position === pos).sort(() => Math.random() - 0.5).slice(0, n);
+      return list.map(p => Object.assign({ tier: cardTier(p) }, p));
+    };
+    squad = { GK: pickPos('门将', 1), DF: pickPos('后卫', 4), MF: pickPos('中场', 3), FW: pickPos('前锋', 3) };
+    renderGacha();
+  }
+  function addToSquad(idx) {
+    const p = lastPack[idx];
+    if (!p) return;
+    const map = { '门将': ['GK', 1], '后卫': ['DF', 4], '中场': ['MF', 3], '前锋': ['FW', 3] };
+    const [k, cap] = map[p.position] || ['MF', 3];
+    if (squad[k].some(x => x.name === p.name)) return;
+    if (squad[k].length >= cap) squad[k].shift();
+    squad[k].push(p);
+    renderGacha();
+  }
+  function askAiReviewSquad() {
+    const all = [...squad.GK, ...squad.DF, ...squad.MF, ...squad.FW];
+    if (!all.length) return;
+    const desc = all.map(p => `${p.position}:${p.cnName}(${p.club}/${p.nationality},欧冠${p.ucl || 0}冠)`).join('、');
+    window.parent?.KymStudio?.openCommentatorModal?.('梦幻 4-3-3 盲盒首发阵容辣评', '用户抽卡组成的 4-3-3 阵容：' + desc + '。请评价这套抽象梦幻阵容的攻防短板、化学反应与更衣室氛围！');
+  }
+  function renderGacha() {
+    const all = [...squad.GK, ...squad.DF, ...squad.MF, ...squad.FW];
+    const totalUcl = all.reduce((s, p) => s + Number(p.ucl || 0), 0);
+    const totalWc = all.reduce((s, p) => s + Number(p.wcTitle || 0), 0);
+    const avgOvr = all.length ? Math.round(all.reduce((s, p) => s + p.tier.ovr, 0) / all.length) : 0;
+    let chem = 0;
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      if (all[i].club === all[j].club && all[i].club !== '已退役') chem += 8;
+      if (all[i].nationality === all[j].nationality) chem += 5;
+    }
+    chem = Math.min(100, chem);
+    const renderSlot = (arr, pos, cap) => Array.from({ length: cap }, (_, i) => {
+      const p = arr[i];
+      if (!p) return `<div class="slot"><small>${pos}</small><b style="color:#475569">待放入</b><span>点击上方卡牌加入</span></div>`;
+      return `<div class="slot ${p.tier.cls}" onclick="Arcade.openP('${esc(p.cnName)}','${esc(p.name)}')" style="cursor:pointer"><small>${pos} · OVR ${p.tier.ovr}</small><b>${esc(p.cnName)}</b><span>${esc(p.club)} · ${esc(p.nationality)}</span></div>`;
+    }).join('');
+    document.querySelector('#app').innerHTML = `
+      <div class="card">
+        <div class="row">
+          <div><span class="pill gold">1,141 球星本地卡池</span><h1 style="margin-top:6px">🃏 盲盒十连抽 · 梦幻 11 人 (4-3-3)</h1></div>
+          <span class="sp"></span>
+          <button class="btn" onclick="Arcade.pullPack()">✨ 开启盲盒十连抽</button>
+          <button class="btn-g" onclick="Arcade.autoDraft11()">⚡ 一键抽满 4-3-3</button>
+          ${all.length >= 6 ? `<button class="btn-g" style="border-color:#a78bfa;color:#ddd6fe" onclick="Arcade.aiSquad()">🎙️ DeepSeek 发布会辣评</button>` : ''}
+        </div>
+        ${lastPack.length ? `<div class="pack-grid">${lastPack.map((p, i) => `
+          <div class="pcard ${p.tier.cls}" style="animation-delay:${i * 45}ms" onclick="Arcade.addSquad(${i})" title="点击加入下方 4-3-3 首发">
+            <div class="ovr">${p.tier.ovr}</div>
+            <div class="nm">${esc(p.cnName)}</div>
+            <div class="meta">${esc(p.position)} · ${esc(p.club)}</div>
+            <div class="meta">${esc(p.nationality)} · 🏆欧冠${p.ucl || 0}</div>
+          </div>`).join('')}</div>` : '<p class="muted" style="margin-top:10px">点击「✨ 开启盲盒十连抽」抽出 10 位球星，点击任意卡牌放入下方 4-3-3 球场，或一键随机组建奇葩梦幻十一人！</p>'}
+        <div class="row" style="margin-top:14px">
+          <span class="pill">首发 ${all.length}/11</span>
+          <span class="pill gold">均分 OVR ${avgOvr}</span>
+          <span class="pill">化学反应 ${chem}/100</span>
+          <span class="pill gold">全队欧冠 ${totalUcl} 冠 · 世界杯 ${totalWc} 冠</span>
+        </div>
+        <div class="pitch">
+          <div class="pitch-row">${renderSlot(squad.FW, '前锋', 3)}</div>
+          <div class="pitch-row">${renderSlot(squad.MF, '中场', 3)}</div>
+          <div class="pitch-row">${renderSlot(squad.DF, '后卫', 4)}</div>
+          <div class="pitch-row">${renderSlot(squad.GK, '门将', 1)}</div>
+        </div>
+      </div>`;
+  }
+
+  window.Arcade = {
+    newMv: newMvRound, giveUpMv: () => { mvOver = true; mvStreak = 0; renderMv(); },
+    newCm: newCmRound, giveUpCm: () => { cmOver = true; cmStreak = 0; renderCm(); },
+    filterSug, keySug, pickSug, openP: openProfile,
+    pullPack, autoDraft11, addSquad: addToSquad, aiSquad: askAiReviewSquad,
+  };
+
+  if (mode === 'comment-guess') newCmRound();
+  else if (mode === 'squad-gacha') { autoDraft11(); pullPack(); }
+  else newMvRound();
+})();
+</script>
+</body>
+</html>

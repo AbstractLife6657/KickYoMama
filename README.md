@@ -1,25 +1,26 @@
 <div align="center">
 
 <p>
-  <img src="ui/assets/brand/KYM-7.png" height="82" alt="踢你妈 KICK YO MAMA" />
+  <img src="ui/assets/brand/KYM-7.webp" height="82" alt="踢你妈 KICK YO MAMA" />
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="ui/assets/brand/BYM-7.png" height="74" alt="赌你妈 BET YO MAMA" />
+  <img src="ui/assets/brand/BYM-7.webp" height="74" alt="赌你妈 BET YO MAMA" />
 </p>
 
 # 踢你妈 KYM × 赌你妈 BYM
 
-**沉浸式夜场绿茵足球数据中心 · 实时盘口量化分析 · DeepSeek AI 研报桌面端**
+**沉浸式夜场绿茵足球数据中心 · 电影级足坛整活宇宙 · 纯本地离线「足一把」六合一大厅 · DeepSeek AI 研报桌面端**
 
 <p>
+  <img src="https://img.shields.io/badge/Version-v0.3.0-10B981?style=for-the-badge" alt="Version v0.3.0" />
   <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Rust-Native%20Backend-000000?style=for-the-badge&logo=rust&logoColor=white" alt="Rust" />
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows x64" />
   <img src="https://img.shields.io/badge/AI-DeepSeek%20V3%20%2F%20R1-6D28D9?style=for-the-badge" alt="DeepSeek AI" />
-  <img src="https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge" alt="MIT License" />
+  <img src="https://img.shields.io/badge/License-MIT-059669?style=for-the-badge" alt="MIT License" />
 </p>
 
-> 基于 **Tauri v2 + Rust + WebView2** 构建的单文件原生 Windows 桌面应用。  
-> 默认以广播级绿茵视觉打开 **「踢你妈 KYM」足球数据中心**（五大联赛赛程、当家球星立绘对决、球员六维档案、俱乐部荣誉阵容、足一把小游戏），点击右上角 **「赌你妈 ↗」** 触发全屏主色调动效转场，进入 **「赌你妈 PRO」实盘多球种量化分析与 DeepSeek AI 研报工作台**。
+> 基于 **Tauri v2 + Rust + WebView2** 构建的单文件原生 Windows 桌面应用（`36.3 MB` 绿色便携单文件 / `30.7 MB` 安装包）。  
+> 默认以纯粹的广播级绿茵足球数据中心打开 **「踢你妈 KYM」**——集齐五大联赛全景赛程、懂球帝官方视频流与数据大厅、球星评分与热评墙、**阿伟罗千球执念 / 曼联换帅日历 / 热刺空奖杯柜 / 切尔西超载大巴**整活宇宙、**1:1 纯本地离线「足一把」三合一 + 踢你妈原创三款小游戏**、欧冠多屏监控墙、9 套豪门主题皮肤、老板键伪装与高清战犯海报生成器；如需查盘与量化分析，可在右上角设置中按需开启 **「赌你妈 PRO」** 模块。
 
 </div>
 
@@ -27,72 +28,89 @@
 
 ## 📸 实机界面预览
 
-### 1. 「踢你妈 × 赌你妈」双阵营启动开屏 & 全屏主色调转场
-启动软件自动播放双阵营斜切对开动画，背景融入 **16 支欧洲豪门队徽斜向滚动墙** 与战术球场标线；在「踢你妈」与「赌你妈」之间切换时，全屏铺满对应模块主色调（薄荷荧光绿 `#66f4ad` / 炽烈红 `#ff3b2e`）播放专属矢量角色转场动画，随时可点击或按 `Esc` 跳过。
-
-<p align="center">
-  <img src="docs/screenshots/01-launch-intro.jpg" width="49%" alt="双阵营开屏动画" />
-  <img src="docs/screenshots/07-transition-red.jpg" width="49%" alt="赌你妈全屏红幕转场" />
-</p>
-
-### 2. 比赛中心：224px 摇曳队徽 × 定制艺术字 VS × 外翼当家球星半身照
-中间分立两队 224px 动态风中摇曳队徽与立体电光艺术字 `VS`，左右看台外翼实时识别并渲染两队当家球星 500×500 高清透明半身照（支持一键切换「侧翼球星 / 侧翼队徽」）；底部赛程栏支持 **滚轮切日**、重点豪门/当日全部切换、分级联赛筛选与开赛提醒。
+### 1. 比赛中心 & 双阵营品牌动效转场
+224px GPU 物理摇曳队徽 × 立体电光艺术字 `VS` × 外翼当家球星高清透明半身照；底部赛程条支持**滚轮切日**、重点豪门 / 关注球队过滤与桌面开赛提醒；双阵营斜切开屏与主色调转场可随时按 `Esc` 跳过。
 
 <p align="center">
   <img src="docs/screenshots/02-match-center.jpg" width="98%" alt="比赛中心焦点对阵" />
 </p>
 
-### 3. 本周赛程 & 五大联赛全景积分榜
-左侧沉浸式焦点对阵/榜首球队展示 + 常用豪门联赛快捷切换，右侧清晰分组呈现全周赛程、欧冠/欧联/降级区色标积分榜、射手榜、球队数据与联赛资讯。
-
 <p align="center">
-  <img src="docs/screenshots/03-schedule.jpg" width="49%" alt="本周赛程" />
-  <img src="docs/screenshots/04-standings.jpg" width="49%" alt="五大联赛积分榜" />
+  <img src="docs/screenshots/01-launch-intro.jpg" width="49%" alt="双阵营开屏动画" />
+  <img src="docs/screenshots/07-transition-red.jpg" width="49%" alt="全屏红幕转场动画" />
 </p>
 
-### 4. 俱乐部档案 & 球员全景档案
-- **俱乐部档案**：一线队总身价、历史冠军总数与历史荣誉陈列室、按位置/身价/进球排序的高颜值球探卡、历任主帅与俱乐部资讯。
-- **球员全景档案**：高清透明半身立绘 + **双层 3D 浮雕金属球衣号** + 总评与德转身价 + 六维能力雷达图（支持双球员同屏对比）+ 关键属性流光条 + 生涯赛季统计。
+### 2. 电影级专题页：「阿伟罗千球执念」 & 「曼联今天换帅了吗？」
+- **阿伟罗 · 千球执念（THE OBSESSION）**：黑白纪录片摄影质感 + 游龙动态呼吸立绘 + 随机 1~991 执念手写数字场 + 银灰磨砂六大生涯队徽 + 实时进度条与利雅得胜利赛程/趣闻。
+- **曼联 · 老特拉福德的诅咒**：阴雨梦剧场 + 弗格森背景凝视 + 波切蒂诺居中 + 历任六大主帅执教天数破框榜 + 真实机械翻页生存日历（精确到秒、支持自定义上任日期）+ 底部曼联趣闻轮播。
 
 <p align="center">
-  <img src="docs/screenshots/05-club-detail.jpg" width="49%" alt="曼城俱乐部档案" />
-  <img src="docs/screenshots/06-player-profile.jpg" width="49%" alt="哈兰德球员全景档案" />
+  <img src="docs/screenshots/09-cr7-obsession.jpg" width="49%" alt="阿伟罗今天进球了吗" />
+  <img src="docs/screenshots/10-utd-manager-curse.jpg" width="49%" alt="曼联今天换帅了吗" />
 </p>
 
-### 5. 「赌你妈 PRO」实盘盘口量化分析 & DeepSeek AI 研报
-- 覆盖 **11 大体育项目**（足球、篮球、网球、电子足球、电子篮球、乒乓球、冰球、棒球、排球、斯诺克、美式足球）与 **滚球 / 今日未开 / 早盘** 全量盘口，支持一键隐藏电子足球。
-- 内置 **泊松进球分布模型**、**欧亚理论盘口转换**、**去水隐含概率条**、**实时赔率阶梯走势图**、**100+ 全玩法深度盘口**、**M 串 N 智能打串计算器**，以及 **DeepSeek V3 / R1（兼容 OpenAI 协议）AI 盘口研报与懂球帝基本面自动联动**。
+### 3. 全新球员评分热评榜 & 懂球帝全量数据大厅
+- **赛后球员评分**：广播级卡片布局、MVP 金冠标识、本地星级打分、技术分/球迷分双维展示、分布直方图与高赞神评直达。
+- **数据大厅 & 俱乐部/球员全景档案**：全球身价榜 / FIFA 国家队 / 欧足联俱乐部系数 / 历史殿堂、球员完整荣誉墙与身价走势曲线、双球员同屏全景 PK、官方 4K/HD HTML5 原生视频播放器（支持倍速与画中画）。
 
 <p align="center">
-  <img src="docs/screenshots/08-betting-pro.jpg" width="98%" alt="赌你妈 PRO 实盘分析工作台" />
+  <img src="docs/screenshots/11-ratings-board.jpg" width="49%" alt="赛后球员评分与热评" />
+  <img src="docs/screenshots/12-data-hall.jpg" width="49%" alt="懂球帝世界榜与数据大厅" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/05-club-detail.jpg" width="49%" alt="俱乐部全景档案" />
+  <img src="docs/screenshots/06-player-profile.jpg" width="49%" alt="球员六维档案" />
+</p>
+
+### 4. 纯本地离线「足一把」六合一游乐场
+100% 离线原生融合，零弹窗、零外链卡顿，并支持一键从官方同步更新本地词库：
+- **1:1 本地复刻三兄弟**：**足一把 · 猜球星**（1,141 球星库 + 4 套背景主题）、**看转会猜球员**（388 球星 + 430 枚本地高清队徽）、**绿茵生涯模拟器**（278 随机事件 + 61 结局）。
+- **踢你妈原创三款街机**：**看身价过山车猜球星**、**看懂球帝高赞神评猜球星**、**1,141 球星盲盒十连抽 4-3-3 梦幻阵容**（支持 DeepSeek 发布会毒舌辣评）。
+
+<p align="center">
+  <img src="docs/screenshots/13-zuyiba-offline.jpg" width="49%" alt="足一把 1:1 纯本地离线版" />
+  <img src="docs/screenshots/14-arcade-gacha.jpg" width="49%" alt="踢你妈原创 4-3-3 梦幻十连抽" />
+</p>
+
+### 5. 整活宇宙 · 热刺空奖杯柜 / 切尔西超载大巴 & 个人足球档案
+- **整活宇宙**：实时统计「热刺无冠天数空柜」（支持 2008 联赛杯 / 1961 顶级联赛双基准）与「切尔西伯利大巴实时超载核载率」（直连懂球帝实时一线队名单清点）。
+- **创意工具箱**：**欧冠之夜 4/6 屏实时监控墙**、**`Ctrl+Shift+B` 一键伪装 VS Code 老板键**、**9 套豪门全局主题皮肤**、**Web Audio 雨夜/球场环境白噪音**、**1080×1350 高清战犯/整活海报生成器**、**DeepSeek 名嘴人格语音播报（TTS）** 与 **个人年度足球档案 & 8 枚隐藏成就勋章**。
+
+<p align="center">
+  <img src="docs/screenshots/15-meme-spurs.jpg" width="49%" alt="热刺今天夺冠了吗" />
+  <img src="docs/screenshots/16-meme-chelsea.jpg" width="49%" alt="切尔西超载大巴监测" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/17-profile-badges.jpg" width="49%" alt="个人年度足球档案与成就勋章" />
+  <img src="docs/screenshots/08-betting-pro.jpg" width="49%" alt="赌你妈 PRO 实盘分析工作台（设置中可选开启）" />
 </p>
 
 ---
 
-## ✨ 核心特性一览
+## ✨ v0.3.0 核心特性一览
 
 | 模块 | 亮点功能 |
 | --- | --- |
-| **比赛中心** | 224px GPU 物理切片摇曳队徽、手工矢量立体电光 `VS`、自动识别两队当家球星半身照（本地硬盘持久化缓存）、鼠标滚轮切日、重点豪门过滤、开赛前 5 分钟桌面弹窗提醒 |
-| **赛程与积分榜** | 懂球帝全量实时数据接入，支持英超/西甲/意甲/德甲/法甲/欧冠/欧联/中超/国家队分级高亮筛选、联赛官方高对比度队徽、完赛数据统计/事件轴/战术阵型图与未开赛上场首发前瞻 |
-| **球队与球员** | 俱乐部总身价/历史奖杯陈列室/队史射手王出场王、球探卡多维排序检索、球员 500×500 高清半身照、3D 浮雕球衣号、六维雷达图 & 双球员同屏能力对比 |
-| **娱乐扩展** | 原生子窗口内嵌「**足一把**」每日猜球员小游戏，切换模块自动保活不丢失进度 |
-| **赌你妈 PRO** | 开云多球种滚球/今日/早盘实盘解析、Protobuf/Gzip 极速解码、100+ 全玩法深度盘口、泊松 + 欧亚转换量化模型、智能打串（M 串 N 组合展开）、DeepSeek AI 流式/结构化研报 |
-| **品牌动效引擎** | 自研零依赖 `SevenMotion` SVG 动画引擎：双阵营启动开屏、16 支欧洲豪门背景滚动墙、模块主色调全屏斜切转场、全站 60fps GPU 动效与 `prefers-reduced-motion` 无障碍适配 |
+| **比赛中心 & 赛程** | 224px 摇曳队徽 + 立体电光 `VS` + 当家球星透明立绘、滚轮切日、重点豪门 / `⭐ 仅看关注` 筛选、多场悬浮画中画迷你窗（`‹/›` 切换 + 实时事件滚条）、开赛桌面弹窗提醒 |
+| **全量懂球帝数据** | 赛事中心、积分榜、数据大厅（世界身价/FIFA/UEFA 系数/历史殿堂）、赛后评分与神评、完整球员荣誉墙与身价曲线、双球员全景 PK、文章热评与高清大图灯箱、官方原画视频原生播放器 |
+| **整活宇宙专题** | 阿伟罗千球执念（991/1000 + 动态呼吸立绘 + 飘屏转场）、曼联换帅机械翻页生存日历（支持改日期）、热刺空奖杯柜计时器、切尔西实时大巴超载点名站 |
+| **纯本地离线游戏厅** | 1:1 离线融合「足一把」「看转会猜球员」「绿茵生涯模拟器」+ 原创「看身价猜人」「看神评猜人」「盲盒十连抽 4-3-3 梦幻阵容」，支持 Rust 一键热更新本地词库 |
+| **桌面黑科技 & AI** | `Ctrl+Shift+B` VS Code 老板键、欧冠 4/6 屏多赛监控墙、9 套豪门配色皮肤、Web Audio 球场/雨声氛围音、1080×1350 高清海报导出、DeepSeek 多人格解说 + TTS 语音播报、免费赔率异动雷达、个人档案与成就勋章 |
+| **赌你妈 PRO（可选）** | 默认关闭保持纯粹足球模式，可在设置中一键启用；涵盖 11 大球种滚球/今日/早盘、泊松与欧亚转换模型、M 串 N 打串计算器、本地模拟记账本与 DeepSeek AI 盘口研报 |
 
 ---
 
 ## 📦 快速安装（推荐）
 
-v0.2.1 默认只显示足球中心。点击右上角齿轮，在设置中开启「赌你妈模块」即可显示查盘入口和双品牌开场。设置保存在本机。主队赛历支持在同一窗口查看多支球队的比赛。
-
 前往本仓库的 **[Releases](https://github.com/AbstractLife6657/KickYoMama/releases/latest)** 页面下载最新 Windows 安装包：
 
-1. 下载 `KYM-Setup-v0.2.1-x64.exe`（约 **34.7 MiB**，单文件独立安装包）
-2. 双击运行中文安装向导，可选择「仅为当前用户安装（免管理员权限）」或「为所有用户安装」
-3. 支持自动创建桌面快捷方式、开始菜单项、开机自启（可选）及完整卸载
+1. 下载 `踢你妈-KYM-Setup-v0.3.0.exe`（约 **30.7 MB**，单文件独立安装包）
+2. 双击运行中文安装向导，支持免管理员权限安装、桌面快捷方式、开机自启（可选）与完整卸载
+3. 默认仅展示「踢你妈」足球中心；如需「赌你妈 PRO」实盘分析，点击右上角齿轮设置开关即可启用
 
-> **运行环境要求**：Windows 10 / Windows 11（64 位），系统需具备 Microsoft Edge WebView2 运行时（Windows 11 与新版 Windows 10 已预装，安装包亦会自动检测提示）。
+> **运行环境要求**：Windows 10 / Windows 11（64 位），系统需具备 Microsoft Edge WebView2 运行时（Windows 11 与新版 Windows 10 已预装）。
 
 ---
 
@@ -101,7 +119,7 @@ v0.2.1 默认只显示足球中心。点击右上角齿轮，在设置中开启�
 ### 环境准备
 - [Rust 工具链](https://rustup.rs/)（`stable-x86_64-pc-windows-msvc`）
 - Windows 10/11 SDK 与 MSVC Build Tools
-- （可选）如需生成 Windows `.exe` 安装包，请安装 [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+- （可选）如需打包 `.exe` 安装程序，请安装 [Inno Setup 6](https://jrsoftware.org/isinfo.php)
 
 ### 编译命令（PowerShell）
 
@@ -110,10 +128,7 @@ v0.2.1 默认只显示足球中心。点击右上角齿轮，在设置中开启�
 git clone https://github.com/AbstractLife6657/KickYoMama.git
 cd KickYoMama
 
-# 2. 运行后端单元测试
-cargo test --target x86_64-pc-windows-msvc
-
-# 3. 编译 Release 单文件可执行程序
+# 2. 编译 Release 单文件可执行程序
 cargo build --release --target x86_64-pc-windows-msvc
 
 # 输出位置：target\x86_64-pc-windows-msvc\release\football-studio.exe
@@ -122,20 +137,20 @@ cargo build --release --target x86_64-pc-windows-msvc
 ### 打包 Windows 安装程序
 
 ```powershell
-# 使用 Inno Setup 6 编译安装向导（输出至 release-installer\）
+Copy-Item target\x86_64-pc-windows-msvc\release\football-studio.exe .\FootballStudio.exe -Force
 ISCC.exe installer\FootballStudio.iss
 ```
 
 ---
 
-## ⌨️ 常用快捷键与隐藏彩蛋
+## ⌨️ 常用快捷键
 
-- `Ctrl + K`：全局快速搜索球队、球员、新闻或盘口
-- `←` / `→`：比赛中心切换上一场 / 下一场焦点对阵
-- `鼠标滚轮`（悬停在「今日赛程」日期条上）：丝滑切换比赛日
+- `Ctrl + K`：全局 Spotlight 命令面板（秒搜球队、球员、新闻、直达模块与快捷命令）
+- `Ctrl + Shift + B`：**老板键**——毫秒级全屏伪装成 VS Code 代码编辑器（再按恢复）
+- `←` / `→`：比赛中心切换上一场 / 下一场焦点对阵；在图片灯箱中翻看上一张 / 下一张
+- `鼠标滚轮`（悬停在赛程日期条上）：丝滑切换比赛日
 - `Alt + ←` / `鼠标侧键返回` / `Esc`：返回上一级详情页或跳过转场动画
-- **双击左上角「踢你妈」Logo**：随时重播「踢你妈 × 赌你妈」双阵营开屏动画
-- **单击实盘页左上角「赌你妈」Logo**：预览绿→红双幕斜切完整转场动画
+- **双击顶部窗口栏**：最大化 / 还原窗口；**双击左上角「踢你妈」Logo**：重播品牌开屏动画
 
 ---
 
@@ -144,27 +159,32 @@ ISCC.exe installer\FootballStudio.iss
 ```text
 .
 ├── Cargo.toml                 # Rust / Tauri v2 项目依赖配置
-├── tauri.conf.json            # Tauri 窗口与资源打包配置
+├── tauri.conf.json            # Tauri 窗口与资源打包配置 (v0.3.0)
 ├── build.rs                   # 构建脚本与静态资源变更监听
 ├── src/
-│   └── main.rs                # Rust 后端（懂球帝数据代理、球队当家球星与高清立绘缓存、实盘接口与 DeepSeek 转发）
+│   └── main.rs                # Rust 后端（懂球帝全量数据代理、词库同步、立绘缓存、迷你画中画、实盘与 DeepSeek 转发）
 ├── ui/
-│   ├── index.html             # 主界面与实盘模块 DOM 骨架
-│   ├── styles.css             # 绿茵沉浸式样式、艺术字 VS、3D 球衣号与全站 60fps 动效
-│   ├── hub.js                 # 足球数据中心（比赛中心、赛程、积分榜、详情页、球队/球员档案）
-│   ├── betting.js             # 「赌你妈 PRO」实盘多球种分析、量化模型、智能打串与 AI 研报
+│   ├── index.html             # 主界面 DOM 骨架、顶栏与弹窗容器
+│   ├── styles.css             # 绿茵沉浸式样式、艺术字 VS、电影级阿伟罗/曼联专题页样式
+│   ├── hub.js                 # 足球数据中心核心（比赛中心、赛程、积分榜、详情页、球队/球员档案、关注面板）
+│   ├── dqd-pro.js             # 懂球帝深度扩展（数据大厅、官方视频原生播放、文章评论、赔率异动雷达、全局命令面板）
+│   ├── ratings.js             # 赛后球员评分热评墙与本地打分交互
+│   ├── match-view.js          # 赛况统计、阵容阵型图与事件时间轴
+│   ├── club-days.js / .css    # 主队多俱乐部赛历组件
+│   ├── kym-studio.js / .css   # 创意工作室（老板键、多屏监控墙、豪门皮肤、环境音、高清海报、整活宇宙、AI 解说 TTS、个人档案）
+│   ├── kym240.js              # 240Hz 流畅动态立绘呼吸与飘屏特效引擎
 │   ├── seven-motion.js        # 全屏主色调 SVG 动画与双阵营开屏转场引擎
-│   ├── fonts/                 # 内嵌得意黑 SmileySans + BarlowCondensed + ChakraPetch 字体
-│   ├── leagues/               # 五大联赛与欧战官方联赛徽标
-│   └── assets/
-│       ├── brand/             # 踢你妈 KYM / 赌你妈 BYM 品牌 Logo 与图标
-│       └── clubs/             # 16 支欧洲豪门高清队徽（用于转场动态背景墙）
+│   ├── betting.js             # 「赌你妈 PRO」实盘多球种分析、量化模型、智能打串与模拟账本（可选开启）
+│   ├── mini-pip.html          # 多场实时悬浮迷你画中画窗体
+│   ├── games/                 # 100% 本地离线小游戏套件（zuyiba / playerclubs / career-sim / kym-arcade）
+│   ├── fonts/                 # 内嵌得意黑 SmileySans + BarlowCondensed + ChakraPetch + 思源宋体
+│   ├── leagues/               # 五大联赛与欧战官方徽标
+│   └── assets/                # WebP 轻量优化品牌 Logo、16 支豪门队徽、阿伟罗 & 曼联专题高清素材
 ├── icons/
 │   └── icon.ico               # Windows 多分辨率应用图标
 ├── installer/
 │   ├── FootballStudio.iss     # Inno Setup 6 全中文安装向导打包脚本
-│   ├── wizard-side.bmp        # 安装向导左侧定制品牌横幅
-│   └── wizard-small.bmp       # 安装向导顶栏小图标
+│   └── wizard-*.bmp           # 安装向导定制品牌配图
 └── docs/
     └── screenshots/           # README 实机高清截图
 ```
@@ -174,5 +194,5 @@ ISCC.exe installer\FootballStudio.iss
 ## ⚠️ 免责声明
 
 - 本项目仅供个人技术学习、足球赛事数据可视化与桌面端 UI/动效架构研究之用。
-- 软件内「赌你妈 PRO」及 AI 研报模块仅做公开盘口数学特征、赔率隐含概率与统计模型演示，**不构成任何投注建议**；请遵守所在地区法律法规，理性看球。
-- 所有第三方赛事数据、球队队徽与球员肖像版权归原权利方所有。
+- 软件内可选模块「赌你妈 PRO」及 AI 研报仅做公开盘口数学特征、赔率隐含概率与统计模型演示，**不构成任何投注建议**；请遵守所在地区法律法规，理性看球。
+- 所有第三方赛事数据、球队队徽与球员肖像版权归原权利方所有；本地离线小游戏题库源于公开资料，仅供个人娱乐。

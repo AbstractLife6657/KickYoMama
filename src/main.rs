@@ -14,22 +14,7 @@ use std::{
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use tauri::{
-    Emitter, LogicalPosition, LogicalSize, Manager, Rect, WebviewBuilder, WebviewUrl,
-    WebviewWindowBuilder,
-};
-
-const GAME_URL: &str = "https://zuyiba.pages.dev/";
-static GAME_WANT_VISIBLE: AtomicBool = AtomicBool::new(false);
-const GAME_INIT_JS: &str = r#"
-(function(){
-  try {
-    if (!localStorage.getItem('fgd_theme')) {
-      localStorage.setItem('fgd_theme', '"green"');
-    }
-  } catch (_) {}
-})();
-"#;
+use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 const HOST: &str = "https://api.71vfi7l.com/yewu11/v1/w/";
 const SITE: &str = "https://user-pc-new.zqt0510.com";
@@ -421,139 +406,6 @@ async fn close_login_window(app: tauri::AppHandle) {
     if let Some(win) = app.get_webview_window("login") {
         let _ = win.close();
     }
-}
-
-// ---------------------------------------------------------------- 内嵌小游戏（足一把）
-
-fn parse_game_url(url: Option<String>) -> Result<tauri::Url, String> {
-    let raw = url.unwrap_or_default();
-    let target = if raw.trim().is_empty() {
-        GAME_URL
-    } else {
-        raw.trim()
-    };
-    let parsed: tauri::Url = target.parse().map_err(|_| "小游戏网址格式无效")?;
-    let host = parsed.host_str().unwrap_or("");
-    let allowed = matches!(
-        host,
-        "zuyiba.pages.dev"
-            | "zuyiba.net"
-            | "www.zuyiba.net"
-            | "playerclubs.pages.dev"
-            | "career-sim.pages.dev"
-    );
-    if parsed.scheme() != "https" || !allowed {
-        return Err("仅允许加载足一把及官方姊妹小游戏地址".into());
-    }
-    Ok(parsed)
-}
-
-fn force_hide_game_webview(app: &tauri::AppHandle) {
-    if let Some(wv) = app.get_webview("zuyiba") {
-        let _ = wv.set_bounds(Rect {
-            position: LogicalPosition::new(-20000.0, -20000.0).into(),
-            size: LogicalSize::new(1.0, 1.0).into(),
-        });
-        let _ = wv.hide();
-    }
-    if let Some(main_wv) = app.get_webview("main") {
-        let _ = main_wv.set_focus();
-    }
-}
-
-#[tauri::command]
-async fn show_game_view(
-    app: tauri::AppHandle,
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
-    url: Option<String>,
-    navigate: Option<bool>,
-) -> Result<String, String> {
-    let w = width.max(200.0);
-    let h = height.max(200.0);
-    let px = x.max(0.0);
-    let py = y.max(0.0);
-    let parsed = parse_game_url(url)?;
-
-    GAME_WANT_VISIBLE.store(true, Ordering::SeqCst);
-
-    if let Some(wv) = app.get_webview("zuyiba") {
-        if !GAME_WANT_VISIBLE.load(Ordering::SeqCst) {
-            force_hide_game_webview(&app);
-            return Ok("aborted".into());
-        }
-        let _ = wv.set_bounds(Rect {
-            position: LogicalPosition::new(px, py).into(),
-            size: LogicalSize::new(w, h).into(),
-        });
-        if navigate.unwrap_or(false) {
-            let _ = wv.navigate(parsed);
-        }
-        wv.show().map_err(|e| format!("显示小游戏视图失败：{}", e))?;
-        return Ok("shown".into());
-    }
-
-    let window = app.get_window("main").ok_or("未找到主窗口")?;
-    let builder = WebviewBuilder::new("zuyiba", WebviewUrl::External(parsed))
-        .user_agent(UA)
-        .initialization_script(GAME_INIT_JS);
-    window
-        .add_child(builder, LogicalPosition::new(px, py), LogicalSize::new(w, h))
-        .map_err(|e| format!("创建内嵌小游戏失败：{}", e))?;
-
-    // 如果创建过程中用户已经切换走了，立即强制隐藏避免盖在顶层
-    if !GAME_WANT_VISIBLE.load(Ordering::SeqCst) {
-        force_hide_game_webview(&app);
-        return Ok("aborted".into());
-    }
-    Ok("created".into())
-}
-
-#[tauri::command]
-async fn hide_game_view(app: tauri::AppHandle) {
-    GAME_WANT_VISIBLE.store(false, Ordering::SeqCst);
-    force_hide_game_webview(&app);
-}
-
-#[tauri::command]
-async fn close_game_view(app: tauri::AppHandle) {
-    GAME_WANT_VISIBLE.store(false, Ordering::SeqCst);
-    if let Some(wv) = app.get_webview("zuyiba") {
-        let _ = wv.hide();
-        let _ = wv.close();
-    }
-    if let Some(main_wv) = app.get_webview("main") {
-        let _ = main_wv.set_focus();
-    }
-}
-
-#[tauri::command]
-async fn reload_game_view(app: tauri::AppHandle) -> Result<(), String> {
-    if let Some(wv) = app.get_webview("zuyiba") {
-        wv.reload().map_err(|e| format!("刷新小游戏失败：{}", e))?;
-    }
-    Ok(())
-}
-
-#[tauri::command]
-async fn open_game_window(app: tauri::AppHandle, url: Option<String>) -> Result<String, String> {
-    let parsed = parse_game_url(url)?;
-    if let Some(existing) = app.get_webview_window("zuyiba_win") {
-        let _ = existing.unminimize();
-        let _ = existing.show();
-        let _ = existing.set_focus();
-        return Ok("已切换到足一把独立窗口".into());
-    }
-    WebviewWindowBuilder::new(&app, "zuyiba_win", WebviewUrl::External(parsed))
-        .title("足一把 · 足球猜球员小游戏")
-        .inner_size(1160.0, 820.0)
-        .user_agent(UA)
-        .initialization_script(GAME_INIT_JS)
-        .build()
-        .map_err(|e| format!("无法打开独立游戏窗口：{}", e))?;
-    Ok("已打开独立窗口".into())
 }
 
 // ---------------------------------------------------------------- 请求构造
@@ -1434,7 +1286,7 @@ async fn dqd_detail(kind: String, id: String) -> Result<Value, String> {
         "match" => format!("https://www.dongqiudi.com/liveDetail/{}", id),
         _ => return Err("未知的详情类型".into()),
     };
-    let ttl = if kind == "match" { 60 } else { 600 };
+    let ttl = if kind == "match" { 20 } else { 600 };
     tauri::async_runtime::spawn_blocking(move || {
         let html = dqd_fetch_cached(&url, ttl)?;
         Ok(json!({ "url": url, "html": html }))
@@ -1550,6 +1402,144 @@ async fn dqd_team_detail(id: String) -> Result<Value, String> {
 }
 
 #[tauri::command]
+async fn dqd_replay(url: String) -> Result<String,String> {
+    let u: tauri::Url=url.parse().map_err(|_|"无效片源")?;
+    let host=u.host_str().unwrap_or("");
+    if u.scheme()!="https" || u.port().is_some() || !u.username().is_empty() || u.password().is_some()
+        || ![".qunliao.info",".dongqiudi.com",".dongqiudi.net",".dongqiudi.cn"].iter().any(|s|host.ends_with(*s)) {
+        return Err("请使用原始片源".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let out=Command::new(curl_exe()?).creation_flags(0x08000000)
+            .args(["-q","-fsS","-g","--ssl-no-revoke","--max-time","12","--max-filesize","33554432","-A",UA,"-e","https://www.dongqiudi.com/",u.as_str()])
+            .output().map_err(|_|"片段请求失败")?;
+        let b=out.stdout;
+        if !out.status.success()||b.len()<12||b.len()>33554432{return Err("片段不可用".to_string())}
+        let mime=if b.starts_with(b"GIF8"){"image/gif"}else if &b[4..8]==b"ftyp"{"video/mp4"}
+            else if &b[8..12]==b"WEBP" && b.windows(4).any(|w|w==b"ANIM"){"image/webp"}
+            else{return Err("不是动态媒体".into())};
+        Ok(format!("data:{};base64,{}",mime,STANDARD.encode(&b)))
+    }).await.map_err(|_|"片段加载失败")?
+}
+
+#[tauri::command]
+async fn dqd_fans(id: String, tab: u8) -> Result<Value, String> {
+    if !(1..=3).contains(&tab) || id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("评分参数错误".into());
+    }
+    let raw = id.parse::<u64>().map_err(|_| "无效比赛 ID")?;
+    let mid = if raw >= 50_000_000 { raw - 50_000_000 } else { raw };
+    let url = format!("https://api.dongqiudi.com/v3/archive/app/playerscore/getlist?match_id={mid}&tab_id={tab}&sport_type=soccer");
+    tauri::async_runtime::spawn_blocking(move || {
+        let body = dqd_fetch_cached(&url, 60)?;
+        let value: Value = serde_json::from_str(&body).map_err(|_| "评分格式错误")?;
+        if value["code"] != 0 || !value["data"]["list"].is_array() {
+            return Err("暂无球迷评分".to_string());
+        }
+        Ok(value["data"]["list"].clone())
+    }).await.map_err(|_| "评分加载失败")?
+}
+
+#[tauri::command]
+async fn dqd_fan_comments(score_id: String) -> Result<Value, String> {
+    let sid = score_id.trim().to_string();
+    if sid.is_empty() || sid.len() > 20 || !sid.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("评分条目 ID 无效".into());
+    }
+    let url = format!("https://api.dongqiudi.com/v2/playerscore/{sid}/comment");
+    tauri::async_runtime::spawn_blocking(move || {
+        let body = dqd_fetch_cached(&url, 90)?;
+        let value: Value = serde_json::from_str(&body).map_err(|_| "球评格式异常")?;
+        let data = value.get("data").ok_or("暂无球评数据")?;
+        let mut users: HashMap<String, (String, String)> = HashMap::new();
+        if let Some(arr) = data.get("user_list").and_then(|v| v.as_array()) {
+            for u in arr {
+                let uid = u.get("id").and_then(|v| v.as_str().map(|s| s.to_string()).or_else(|| v.as_i64().map(|n| n.to_string()))).unwrap_or_default();
+                if uid.is_empty() { continue; }
+                let uname = u.get("username").and_then(|v| v.as_str()).unwrap_or("懂球帝球迷").to_string();
+                let avatar = u.get("avatar").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                users.insert(uid, (uname, avatar));
+            }
+        }
+        let scores = data.get("user_score_list").and_then(|v| v.as_object());
+        let map_list = |key: &str, cap: usize| -> Vec<Value> {
+            data.get(key)
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|c| {
+                            let content = c.get("content").and_then(|v| v.as_str()).unwrap_or("").trim();
+                            if content.is_empty() { return None; }
+                            let uid = c.get("user_id").and_then(|v| v.as_str().map(|s| s.to_string()).or_else(|| v.as_i64().map(|n| n.to_string()))).unwrap_or_default();
+                            let (uname, avatar) = users.get(&uid).cloned().unwrap_or_else(|| ("球迷".to_string(), String::new()));
+                            let star = scores.and_then(|m| m.get(&uid)).and_then(|v| v.as_u64()).unwrap_or(0);
+                            let likes = c.get("up_count").and_then(|v| v.as_u64())
+                                .or_else(|| c.get("up").and_then(|v| v.as_str()).and_then(|s| s.parse::<u64>().ok()))
+                                .or_else(|| c.get("up").and_then(|v| v.as_u64()))
+                                .unwrap_or(0);
+                            let replies = c.get("reply_total").and_then(|v| v.as_str()).and_then(|s| s.parse::<u64>().ok())
+                                .or_else(|| c.get("reply_total").and_then(|v| v.as_u64()))
+                                .unwrap_or(0);
+                            let cid = c.get("id").and_then(|v| v.as_str().map(|s| s.to_string()).or_else(|| v.as_i64().map(|n| n.to_string()))).unwrap_or_default();
+                            let created = c.get("created_at").and_then(|v| v.as_str()).unwrap_or("");
+                            let status = c.get("match_status").and_then(|v| v.get("text")).and_then(|v| v.as_str()).unwrap_or("");
+                            let god = c.get("god_comment").and_then(|v| v.as_u64()).unwrap_or(0) > 0;
+                            Some(json!({
+                                "id": cid,
+                                "content": content,
+                                "likes": likes,
+                                "replies": replies,
+                                "time": created,
+                                "status": status,
+                                "user": uname,
+                                "avatar": avatar,
+                                "star": star,
+                                "god": god
+                            }))
+                        })
+                        .take(cap)
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let hot = map_list("recommend_list", 12);
+        let latest = map_list("comment_list", 15);
+        let top = hot.first().or_else(|| latest.first());
+        let top_likes = top.and_then(|x| x.get("likes")).and_then(|v| v.as_u64());
+        let top_comment = top.and_then(|x| x.get("content")).and_then(|v| v.as_str()).unwrap_or("");
+        let total = data.get("comment_total").and_then(|v| v.as_u64())
+            .or_else(|| data.get("comment_total").and_then(|v| v.as_str()).and_then(|s| s.parse::<u64>().ok()))
+            .unwrap_or(0);
+        Ok(json!({
+            "total": total,
+            "top_likes": top_likes,
+            "top_comment": top_comment,
+            "hot": hot,
+            "latest": latest
+        }))
+    }).await.map_err(|_| "球评加载失败")?
+}
+
+#[tauri::command]
+async fn dqd_pitch(id: String, pid: String, kind: String) -> Result<Value, String> {
+    let valid = |v: &str| !v.is_empty() && v.len() <= 20 && v.bytes().all(|c| c.is_ascii_digit());
+    if !valid(&id) || (kind != "match" && !valid(&pid)) {
+        return Err("无效的比赛或球员 ID".into());
+    }
+    let base = "https://sport-data.dongqiudi.com";
+    let url = match kind.as_str() {
+        "heat" => format!("{base}/soccer/data/match/person/heatmap?match_id={id}&person_id={pid}"),
+        "person" => format!("{base}/sportbiz/h5/match/person/shotmap?match_id={id}&person_id={pid}"),
+        "match" => format!("{base}/sportbiz/h5/match/shotmap?match_id={id}&app=dqd"),
+        _ => return Err("未知球场数据类型".into()),
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let body = dqd_fetch_cached(&url, 60)?;
+        serde_json::from_str::<Value>(&body).map_err(|_| "球场数据格式异常".to_string())
+    }).await.map_err(|_| "加载球场数据失败")?
+}
+
+#[tauri::command]
 async fn dqd_match_overview(id: String) -> Result<Value, String> {
     let id = id.trim().to_string();
     if id.is_empty() || id.len() > 20 || !id.bytes().all(|c| c.is_ascii_digit()) {
@@ -1557,7 +1547,7 @@ async fn dqd_match_overview(id: String) -> Result<Value, String> {
     }
     let url = format!("https://api.dongqiudi.com/data/overview/match/{}", id);
     tauri::async_runtime::spawn_blocking(move || {
-        let text = dqd_fetch_cached(&url, 60)?;
+        let text = dqd_fetch_cached(&url, 20)?;
         serde_json::from_str::<Value>(&text).map_err(|_| "赛后数据返回非 JSON".into())
     })
     .await
@@ -1575,7 +1565,7 @@ async fn dqd_match_lineup(id: String) -> Result<Value, String> {
         id
     );
     tauri::async_runtime::spawn_blocking(move || {
-        let text = dqd_fetch_cached(&url, 60)?;
+        let text = dqd_fetch_cached(&url, 20)?;
         serde_json::from_str::<Value>(&text).map_err(|_| "比赛阵容返回非 JSON".into())
     })
     .await
@@ -1634,6 +1624,303 @@ async fn dqd_standing_fast(cid: String) -> Result<Value, String> {
     })
     .await
     .map_err(|_| "积分榜拉取失败")?
+}
+
+fn valid_digits(s: &str, max_len: usize) -> bool {
+    !s.is_empty() && s.len() <= max_len && s.bytes().all(|c| c.is_ascii_digit())
+}
+
+fn valid_slug(s: &str, max_len: usize) -> bool {
+    !s.is_empty()
+        && s.len() <= max_len
+        && s.bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+}
+
+async fn dqd_json_get(url: String, ttl: u64, err_msg: &'static str) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = dqd_fetch_cached(&url, ttl)?;
+        serde_json::from_str::<Value>(&text).map_err(|_| err_msg.to_string())
+    })
+    .await
+    .map_err(|_| err_msg.to_string())?
+}
+
+#[tauri::command]
+async fn fetch_local_game_db(game: String) -> Result<String, String> {
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let url = match game.trim() {
+        "zuyiba" => format!("https://zuyiba.pages.dev/players.js?t={ts}"),
+        "playerclubs" => format!("https://playerclubs.pages.dev/players-data.js?t={ts}"),
+        _ => return Err("不支持同步该游戏的题库".into()),
+    };
+    tauri::async_runtime::spawn_blocking(move || dqd_fetch_raw_timeout(&url, "6", "18"))
+        .await
+        .map_err(|_| "同步官方题库任务失败".to_string())?
+}
+
+#[tauri::command]
+async fn dqd_match_odds(id: String) -> Result<Value, String> {
+    let id = id.trim().to_string();
+    if !valid_digits(&id, 20) {
+        return Err("无效的比赛 ID".into());
+    }
+    let url = format!("https://sport-data.dongqiudi.com/soccer/biz/dqd/v1/match/odds/index/{id}");
+    dqd_json_get(url, 60, "欧亚赔率拉取失败").await
+}
+
+#[tauri::command]
+async fn dqd_match_tips(id: String) -> Result<Value, String> {
+    let id = id.trim().to_string();
+    if !valid_digits(&id, 20) {
+        return Err("无效的比赛 ID".into());
+    }
+    let url = format!("https://sport-data.dongqiudi.com/soccer/biz/dqd/match/new/tips_v2_refresh/{id}");
+    dqd_json_get(url, 120, "赛前情报拉取失败").await
+}
+
+#[tauri::command]
+async fn dqd_match_pre_analysis(id: String) -> Result<Value, String> {
+    let id = id.trim().to_string();
+    if !valid_digits(&id, 20) {
+        return Err("无效的比赛 ID".into());
+    }
+    let url = format!("https://api.dongqiudi.com/data/match/pre_analysis_v1/{id}");
+    dqd_json_get(url, 120, "赛前深度分析拉取失败").await
+}
+
+#[tauri::command]
+async fn dqd_match_vote(id: String) -> Result<Value, String> {
+    let id = id.trim().to_string();
+    if !valid_digits(&id, 20) {
+        return Err("无效的比赛 ID".into());
+    }
+    let url = format!("https://api.dongqiudi.com/v2/vote/result/match/{id}");
+    dqd_json_get(url, 45, "比赛预测投票拉取失败").await
+}
+
+#[tauri::command]
+async fn dqd_match_chatroom(id: String) -> Result<Value, String> {
+    let id = id.trim().to_string();
+    if !valid_digits(&id, 20) {
+        return Err("无效的比赛 ID".into());
+    }
+    let url = format!("https://api.dongqiudi.com/v4/imserver/baidu/Chatroom/rooms?match_id={id}");
+    dqd_json_get(url, 15, "文字直播拉取失败").await
+}
+
+#[tauri::command]
+async fn dqd_match_detail_json(id: String) -> Result<Value, String> {
+    let id = id.trim().to_string();
+    if !valid_digits(&id, 20) {
+        return Err("无效的比赛 ID".into());
+    }
+    let url = format!("https://api.dongqiudi.com/data/detail/match/{id}");
+    dqd_json_get(url, 30, "比赛元信息拉取失败").await
+}
+
+#[tauri::command]
+async fn dqd_person_detail_json(id: String) -> Result<Value, String> {
+    let raw = id.trim().to_string();
+    if !valid_digits(&raw, 20) {
+        return Err("无效的球员 ID".into());
+    }
+    let pid = raw
+        .parse::<u64>()
+        .map(|n| if n < 50_000_000 { n + 50_000_000 } else { n })
+        .map_err(|_| "无效的球员 ID".to_string())?;
+    let url = format!("https://api.dongqiudi.com/data/v1/detail/person/{pid}");
+    dqd_json_get(url, 600, "球员全景档案拉取失败").await
+}
+
+#[tauri::command]
+async fn dqd_team_members_v2(id: String) -> Result<Value, String> {
+    let raw = id.trim().to_string();
+    if !valid_digits(&raw, 20) {
+        return Err("无效的球队 ID".into());
+    }
+    let tid = raw
+        .parse::<u64>()
+        .map(|n| if n < 50_000_000 { n + 50_000_000 } else { n })
+        .map_err(|_| "无效的球队 ID".to_string())?;
+    let url = format!("https://sport-data.dongqiudi.com/soccer/biz/dqd/v1/team/member_v2/{tid}?app=dqd");
+    dqd_json_get(url, 300, "球队完整名单拉取失败").await
+}
+
+#[tauri::command]
+async fn dqd_article_bundle(id: String) -> Result<Value, String> {
+    let aid = id.trim().to_string();
+    if !valid_digits(&aid, 20) {
+        return Err("无效的文章 ID".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let u_det = format!("https://api.dongqiudi.com/v2/article/detail/{aid}");
+        let u_cmt = format!("https://api.dongqiudi.com/v2/article/{aid}/comment");
+        let u_rel = format!("https://api.dongqiudi.com/v2/article/relative/{aid}");
+
+        let h_det = std::thread::spawn(move || dqd_fetch_cached(&u_det, 180).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()));
+        let h_cmt = std::thread::spawn(move || dqd_fetch_cached(&u_cmt, 90).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()));
+        let h_rel = std::thread::spawn(move || dqd_fetch_cached(&u_rel, 180).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()));
+
+        let det = h_det.join().ok().flatten().unwrap_or(Value::Null);
+        let cmt = h_cmt.join().ok().flatten().unwrap_or(Value::Null);
+        let rel = h_rel.join().ok().flatten().unwrap_or(Value::Null);
+
+        // Normalize article comments with user avatars/nicknames
+        let cdata = cmt.get("data").unwrap_or(&Value::Null);
+        let mut users: HashMap<String, (String, String)> = HashMap::new();
+        if let Some(arr) = cdata.get("user_list").and_then(|v| v.as_array()) {
+            for u in arr {
+                let uid = u.get("id").and_then(|v| v.as_str().map(|s| s.to_string()).or_else(|| v.as_i64().map(|n| n.to_string()))).unwrap_or_default();
+                if uid.is_empty() { continue; }
+                let uname = u.get("username").and_then(|v| v.as_str()).unwrap_or("球迷").to_string();
+                let avatar = u.get("avatar").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                users.insert(uid, (uname, avatar));
+            }
+        }
+        let map_cmts = |key: &str, cap: usize| -> Vec<Value> {
+            cdata.get(key)
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter().filter_map(|c| {
+                        let content = c.get("content").and_then(|v| v.as_str()).unwrap_or("").trim();
+                        if content.is_empty() { return None; }
+                        let uid = c.get("user_id").and_then(|v| v.as_str().map(|s| s.to_string()).or_else(|| v.as_i64().map(|n| n.to_string()))).unwrap_or_default();
+                        let (uname, avatar) = users.get(&uid).cloned().unwrap_or_else(|| ("懂球帝球迷".to_string(), String::new()));
+                        let likes = c.get("up_count").and_then(|v| v.as_u64())
+                            .or_else(|| c.get("up").and_then(|v| v.as_str()).and_then(|s| s.parse::<u64>().ok()))
+                            .unwrap_or(0);
+                        let replies = c.get("reply_total").and_then(|v| v.as_str()).and_then(|s| s.parse::<u64>().ok())
+                            .or_else(|| c.get("reply_total").and_then(|v| v.as_u64()))
+                            .unwrap_or(0);
+                        let created = c.get("created_at").and_then(|v| v.as_str()).unwrap_or("");
+                        let god = c.get("god_comment").and_then(|v| v.as_u64()).unwrap_or(0) > 0;
+                        Some(json!({
+                            "content": content,
+                            "likes": likes,
+                            "replies": replies,
+                            "time": created,
+                            "user": uname,
+                            "avatar": avatar,
+                            "god": god
+                        }))
+                    }).take(cap).collect()
+                }).unwrap_or_default()
+        };
+        let total = cdata.get("comment_total").and_then(|v| v.as_u64())
+            .or_else(|| cdata.get("comment_total").and_then(|v| v.as_str()).and_then(|s| s.parse::<u64>().ok()))
+            .unwrap_or(0);
+        Ok(json!({
+            "detail": det.get("data").cloned().unwrap_or(Value::Null),
+            "relative": rel.get("relative").cloned().unwrap_or(Value::Array(vec![])),
+            "comments": {
+                "total": total,
+                "hot": map_cmts("recommend_list", 16),
+                "latest": map_cmts("comment_list", 16)
+            }
+        }))
+    })
+    .await
+    .map_err(|_| "文章数据拉取失败".to_string())?
+}
+
+#[tauri::command]
+async fn dqd_playing_matches() -> Result<Value, String> {
+    dqd_json_get(
+        "https://api.dongqiudi.com/data/tab/new/playing?init=1".to_string(),
+        20,
+        "进行中比分拉取失败",
+    )
+    .await
+}
+
+#[tauri::command]
+async fn dqd_lottery_matches() -> Result<Value, String> {
+    dqd_json_get(
+        "https://api.dongqiudi.com/data/tab/new/lottery?init=1".to_string(),
+        60,
+        "全量足彩赛程拉取失败",
+    )
+    .await
+}
+
+#[tauri::command]
+async fn dqd_video_tabs() -> Result<Value, String> {
+    dqd_json_get(
+        "https://api.dongqiudi.com/v3/archive/pc/video/getTabVideoList".to_string(),
+        300,
+        "官方视频集锦拉取失败",
+    )
+    .await
+}
+
+#[tauri::command]
+async fn dqd_ranking_data(
+    kind: String,
+    season_id: Option<String>,
+    cid: Option<String>,
+    stat_type: Option<String>,
+) -> Result<Value, String> {
+    let sid = season_id.unwrap_or_default().trim().to_string();
+    let cid_s = cid.unwrap_or_default().trim().to_string();
+    let st = stat_type.unwrap_or_default().trim().to_string();
+    let url = match kind.as_str() {
+        "person_ranking" => {
+            if !valid_digits(&sid, 12) || !valid_slug(&st, 40) {
+                return Err("无效的球员榜参数".into());
+            }
+            format!("https://sport-data.dongqiudi.com/soccer/biz/data/person_ranking?season_id={sid}&app=dqd&type={st}&version=0")
+        }
+        "team_ranking" => {
+            if !valid_digits(&sid, 12) || !valid_slug(&st, 40) {
+                return Err("无效的球队榜参数".into());
+            }
+            format!("https://sport-data.dongqiudi.com/soccer/biz/data/team_ranking?season_id={sid}&app=dqd&type={st}&version=0")
+        }
+        "history_ranking" => {
+            if !valid_digits(&cid_s, 10) || !valid_slug(&st, 30) {
+                return Err("无效的历史榜参数".into());
+            }
+            format!("https://sport-data.dongqiudi.com/soccer/biz/data/history_ranking?competition_id={cid_s}&type={st}&app=dqd&version=0")
+        }
+        "market_value" => {
+            if !st.is_empty() && !valid_slug(&st, 24) {
+                return Err("无效的位置筛选".into());
+            }
+            if st.is_empty() || st == "all" {
+                "https://sport-data.dongqiudi.com/soccer/biz/data/market_value_ranking?app=dqd&version=830&platform=ios&language=zh-cn".to_string()
+            } else {
+                format!("https://sport-data.dongqiudi.com/soccer/biz/data/market_value_ranking?type={st}&app=dqd&version=830&platform=ios&language=zh-cn")
+            }
+        }
+        "fifa_club" => {
+            "https://sport-data.dongqiudi.com/soccer/biz/data/fifa_ranking?type=club&app=dqd&version=830&platform=ios&language=zh-cn".to_string()
+        }
+        "fifa_nation" => {
+            "https://sport-data.dongqiudi.com/soccer/biz/rank/fifa_rank/list?app=dqd".to_string()
+        }
+        "uefa_club" => {
+            "https://sport-data.dongqiudi.com/soccer/biz/data/uefa_ranking?type=club&app=dqd&version=830&platform=ios&language=zh-cn".to_string()
+        }
+        "uefa_nation" => {
+            "https://sport-data.dongqiudi.com/soccer/biz/data/uefa_ranking?type=nation&app=dqd&version=830&platform=ios&language=zh-cn".to_string()
+        }
+        "team_schedule" => {
+            if !valid_digits(&cid_s, 20) {
+                return Err("无效的球队 ID".into());
+            }
+            let tid = cid_s
+                .parse::<u64>()
+                .map(|n| if n < 50_000_000 { n + 50_000_000 } else { n })
+                .map_err(|_| "无效的球队 ID".to_string())?;
+            format!("https://sport-data.dongqiudi.com/soccer/biz/dqd/team/schedule/{tid}?app=dqd&lang=zh-cn")
+        }
+        _ => return Err("未知排行榜类型".into()),
+    };
+    dqd_json_get(url, 300, "排行榜数据拉取失败").await
 }
 
 struct CutoutOutcome {
@@ -2234,9 +2521,121 @@ fn win_start_resize(app: tauri::AppHandle, dir: String) {
 }
 
 #[tauri::command]
+fn win_toggle_fullscreen(app: tauri::AppHandle) -> bool {
+    if let Some(w) = app.get_window("main") {
+        let next = !w.is_fullscreen().unwrap_or(false);
+        let _ = w.set_fullscreen(next);
+        return next;
+    }
+    false
+}
+
+#[tauri::command]
+fn win_set_always_on_top(app: tauri::AppHandle, on: bool) -> bool {
+    if let Some(w) = app.get_window("main") {
+        let _ = w.set_always_on_top(on);
+        return on;
+    }
+    false
+}
+
+fn win_state_path() -> PathBuf {
+    config_path().with_file_name("window_state.json")
+}
+
+fn save_main_win_state(w: &tauri::Window) {
+    let is_max = w.is_maximized().unwrap_or(true);
+    let is_min = w.is_minimized().unwrap_or(false);
+    if is_min {
+        return;
+    }
+    let mut obj = std::fs::read_to_string(win_state_path())
+        .ok()
+        .and_then(|s| serde_json::from_str::<Map<String, Value>>(&s).ok())
+        .unwrap_or_default();
+    obj.insert("maximized".into(), Value::Bool(is_max));
+    if !is_max {
+        if let Ok(sz) = w.outer_size() {
+            if sz.width >= 900 && sz.height >= 580 {
+                obj.insert("width".into(), json!(sz.width));
+                obj.insert("height".into(), json!(sz.height));
+            }
+        }
+        if let Ok(pos) = w.outer_position() {
+            if pos.x > -3200 && pos.y > -2000 && pos.x < 7680 && pos.y < 4320 {
+                obj.insert("x".into(), json!(pos.x));
+                obj.insert("y".into(), json!(pos.y));
+            }
+        }
+    }
+    if let Ok(txt) = serde_json::to_string_pretty(&Value::Object(obj)) {
+        let _ = std::fs::write(win_state_path(), txt);
+    }
+}
+
+fn apply_saved_win_state(w: &tauri::Window) {
+    let saved = std::fs::read_to_string(win_state_path())
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    if let Some(st) = saved {
+        let want_max = st.get("maximized").and_then(|v| v.as_bool()).unwrap_or(true);
+        if !want_max {
+            let bw = st.get("width").and_then(|v| v.as_u64()).unwrap_or(1440).clamp(1080, 3840) as u32;
+            let bh = st.get("height").and_then(|v| v.as_u64()).unwrap_or(900).clamp(680, 2160) as u32;
+            let _ = w.set_size(tauri::PhysicalSize::new(bw, bh));
+            if let (Some(x), Some(y)) = (st.get("x").and_then(|v| v.as_i64()), st.get("y").and_then(|v| v.as_i64())) {
+                if x > -2400 && y >= -40 && x < 5000 && y < 3000 {
+                    let _ = w.set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
+                }
+            }
+            return;
+        }
+    }
+    let _ = w.maximize();
+}
+
+#[tauri::command]
+fn open_pip_window(app: tauri::AppHandle, payload: Value) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window("mini_pip") {
+        let _ = w.emit("pip-update", payload);
+        let _ = w.show();
+        let _ = w.set_always_on_top(true);
+        return Ok(());
+    }
+    let b64 = STANDARD.encode(payload.to_string().as_bytes());
+    let url = format!("mini-pip.html#{}", b64);
+    let win = WebviewWindowBuilder::new(&app, "mini_pip", WebviewUrl::App(url.into()))
+        .title("踢你妈 · 迷你实时记分牌")
+        .inner_size(374.0, 124.0)
+        .decorations(false)
+        .always_on_top(true)
+        .resizable(false)
+        .skip_taskbar(false)
+        .focused(false)
+        .build()
+        .map_err(|e| format!("无法打开迷你悬浮窗: {e}"))?;
+    let _ = win.set_always_on_top(true);
+    Ok(())
+}
+
+#[tauri::command]
+fn close_pip_window(app: tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("mini_pip") {
+        let _ = w.close();
+    }
+}
+
+#[tauri::command]
+fn pip_start_drag(app: tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("mini_pip") {
+        let _ = w.start_dragging();
+    }
+}
+
+#[tauri::command]
 fn win_show(app: tauri::AppHandle) {
     if let Some(w) = app.get_window("main") {
-        let _ = w.maximize();
+        apply_saved_win_state(&w);
         let _ = w.show();
         let _ = w.set_focus();
     }
@@ -2253,6 +2652,28 @@ fn main() {
     });
 
     tauri::Builder::default()
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                match event {
+                    tauri::WindowEvent::Resized(_) => {
+                        let is_max = window.is_maximized().unwrap_or(false);
+                        let is_fs = window.is_fullscreen().unwrap_or(false);
+                        let _ = window.emit("win-state-changed", json!({ "maximized": is_max, "fullscreen": is_fs }));
+                        save_main_win_state(window);
+                    }
+                    tauri::WindowEvent::Moved(_) => {
+                        save_main_win_state(window);
+                    }
+                    tauri::WindowEvent::CloseRequested { .. } => {
+                        save_main_win_state(window);
+                        if let Some(pip) = window.app_handle().get_webview_window("mini_pip") {
+                            let _ = pip.close();
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        })
         .setup(|app| {
             // Safety fallback: ensure main window always becomes visible even if frontend init is delayed
             let handle = app.handle().clone();
@@ -2260,7 +2681,7 @@ fn main() {
                 std::thread::sleep(Duration::from_millis(1200));
                 if let Some(w) = handle.get_window("main") {
                     if !w.is_visible().unwrap_or(true) {
-                        let _ = w.maximize();
+                        apply_saved_win_state(&w);
                         let _ = w.show();
                         let _ = w.set_focus();
                     }
@@ -2282,9 +2703,26 @@ fn main() {
             dqd_news,
             dqd_article,
             dqd_team_members,
+            dqd_team_members_v2,
             dqd_team_detail,
+            dqd_replay,
+            dqd_pitch,
+            dqd_fans,
+            dqd_fan_comments,
             dqd_match_overview,
             dqd_match_lineup,
+            dqd_match_odds,
+            dqd_match_tips,
+            dqd_match_pre_analysis,
+            dqd_match_vote,
+            dqd_match_chatroom,
+            dqd_match_detail_json,
+            dqd_person_detail_json,
+            dqd_article_bundle,
+            dqd_playing_matches,
+            dqd_lottery_matches,
+            dqd_video_tabs,
+            dqd_ranking_data,
             dqd_league_seasons,
             dqd_standing_season,
             dqd_standing_fast,
@@ -2292,14 +2730,15 @@ fn main() {
             dqd_team_star,
             dqd_fetch_img_b64,
             cache_manage,
-            show_game_view,
-            hide_game_view,
-            close_game_view,
-            reload_game_view,
-            open_game_window,
+            fetch_local_game_db,
+            open_pip_window,
+            close_pip_window,
+            pip_start_drag,
             win_minimize,
             win_toggle_maximize,
             win_is_maximized,
+            win_toggle_fullscreen,
+            win_set_always_on_top,
             win_close,
             win_start_drag,
             win_start_resize,

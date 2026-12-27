@@ -1,0 +1,148 @@
+/* =========================================================================
+   足一把 · 纯本地离线版增强样式 + 「绿茵透明」默认融入主题
+   保持 paper(bg-sand) / night(bg-green) / field(bg-mint) 100% 1:1 原版视觉
+   ========================================================================= */
+
+/* 第 4 套默认主题：绿茵透明（完美融入踢你妈球场底图） */
+html.bg-pitch {
+  --ink: transparent;
+  --panel: rgba(6, 22, 18, 0.72);
+  --panel-2: rgba(10, 32, 26, 0.84);
+  --line: rgba(110, 231, 183, 0.16);
+  --line-soft: rgba(110, 231, 183, 0.14);
+  --line-strong: rgba(110, 231, 183, 0.32);
+  --text: #f0fdf4;
+  --muted: #9bc4b3;
+  --faint: #6c9686;
+  --cell-on: #04150e;
+  --x: #687e77;
+  --g: #4ade80;
+  --y: #facc15;
+  --name-bg: rgba(238, 253, 246, 0.94);
+  --name-line: rgba(110, 231, 183, 0.42);
+  --surface: rgba(7, 24, 19, 0.72);
+  --btn-bg: rgba(14, 42, 34, 0.86);
+  --btn-on: #ecfdf5;
+  --accent: #34d399;
+  --accent-on: #041911;
+  --warn: #fb923c;
+  --shadow: rgba(0, 0, 0, 0.45);
+}
+
+html.bg-pitch, html.bg-pitch body {
+  background: transparent !important;
+}
+
+html.bg-pitch .topbar {
+  border-bottom-color: rgba(110, 231, 183, 0.15);
+}
+
+html.bg-pitch .home-hero,
+html.bg-pitch .mode-card,
+html.bg-pitch .modal,
+html.bg-pitch .suggestions {
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.32);
+}
+
+html.bg-pitch .mode-card:hover {
+  border-color: rgba(52, 211, 153, 0.48);
+  background: rgba(11, 36, 29, 0.86);
+}
+
+html.bg-pitch .modal-overlay {
+  background: rgba(2, 10, 8, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+html.bg-pitch #search {
+  background: rgba(6, 22, 18, 0.82);
+  border-color: rgba(110, 231, 183, 0.24);
+  color: #f0fdf4;
+}
+
+html.bg-pitch #search:focus {
+  border-color: #34d399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.16);
+}
+
+/* 纯本地版首页：移除右侧天梯栏后，单栏居中 3 卡对称排布 */
+.home {
+  grid-template-columns: 1fr !important;
+  max-width: 880px !important;
+  padding-top: 30px !important;
+}
+
+.mode-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
+@media (max-width: 680px) {
+  .mode-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.home-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.home-meta-bar b {
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* 第 4 枚主题色点：绿茵融合 */
+.sw-pitch i {
+  background: linear-gradient(135deg, #34d399 0%, #065f46 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+.theme-row {
+  margin-top: 28px;
+  gap: 8px;
+}
+
+.theme-lbl {
+  font-size: 0.72rem;
+  color: var(--faint);
+  letter-spacing: 0.12em;
+  margin-right: 4px;
+}
+
+/* 结算弹窗联动按钮：跳转懂球帝球员档案 */
+.btn-dqd-jump {
+  background: linear-gradient(135deg, #10b981, #059669) !important;
+  color: #03150e !important;
+  border-color: rgba(52, 211, 153, 0.5) !important;
+  font-weight: 700 !important;
+}
+
+.btn-dqd-jump:hover {
+  filter: brightness(1.08);
+}
+
+/* 纯本地版底部信息条（克制简洁） */
+.local-foot {
+  text-align: center;
+  margin: 14px auto 0;
+  font-size: 0.72rem;
+  color: var(--faint);
+  letter-spacing: 0.08em;
+}
+
+/* 滚动条精细美化 */
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-thumb { background: rgba(128, 150, 140, 0.32); border-radius: 99px; }
+::-webkit-scrollbar-track { background: transparent; }

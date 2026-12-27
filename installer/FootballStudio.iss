@@ -2,7 +2,7 @@
 
 #define MyAppName "踢你妈 KYM"
 #define MyAppFullName "踢你妈 KYM · 足球数据中心"
-#define MyAppVersion "0.2.1"
+#define MyAppVersion "0.3.0"
 #define MyAppPublisher "踢你妈 KYM"
 #define MyAppExeName "FootballStudio.exe"
 
@@ -33,7 +33,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=force
 CloseApplicationsFilter={#MyAppExeName}
-VersionInfoVersion=0.2.1.0
+VersionInfoVersion=0.3.0.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppFullName} 安装程序
 VersionInfoProductName={#MyAppName}
@@ -61,7 +61,7 @@ ButtonBrowse=浏览(&R)...
 ButtonWizardBrowse=浏览(&R)...
 ButtonNewFolder=新建文件夹(&M)
 WelcomeLabel1=欢迎安装 [name]
-WelcomeLabel2=本向导将在您的电脑上安装 [name/ver]。%n%n内置五大联赛高清赛程、当家球星立绘档案、球队荣誉阵容、足一把小游戏，主队赛历和可选扩展模块。%n%n点击「下一步」继续安装。
+WelcomeLabel2=本向导将在您的电脑上安装 [name/ver]。%n%n内置五大联赛高清赛程与官方视频、球评 2.0 战犯海报、欧冠多屏监控墙、迷你置顶比分窗、纯本地足一把六合一离线游戏厅、主队应援换肤、整活宇宙及可选扩展模块。%n%n点击「下一步」继续安装。
 ClickNext=点击「下一步」继续，或点击「取消」退出安装。
 WizardSelectDir=选择安装位置
 SelectDirDesc=您想将 [name] 安装到哪里？

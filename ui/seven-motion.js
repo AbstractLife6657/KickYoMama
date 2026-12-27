@@ -251,7 +251,7 @@ function play(mode='both',options={}){
     <div class="fs-hud">
       <div class="fs-row">
         <div class="fs-brand">
-          <img class="fs-logo" src="${isInitGreen?'assets/brand/KYM-7.png':'assets/brand/BYM-7.png'}" alt="">
+          <img class="fs-logo" src="${isInitGreen?'assets/brand/KYM-7.webp':'assets/brand/BYM-7.webp'}" alt="">
           <span class="fs-sub"></span>
         </div>
         <span class="fs-skip">点击跳过 · Esc</span>
@@ -312,7 +312,7 @@ function play(mode='both',options={}){
         if(wantPhase!==curPhase){
           curPhase=wantPhase;
           stage.className='fs-stage '+curPhase;
-          logo.src=wantGreen?'assets/brand/KYM-7.png':'assets/brand/BYM-7.png';
+          logo.src=wantGreen?'assets/brand/KYM-7.webp':'assets/brand/BYM-7.webp';
         }
         caption.textContent=wantGreen
           ?(options.caption||'动作很大，皮球没动 · 正在进入踢你妈绿茵中心')
@@ -432,8 +432,8 @@ function launchIntro(options={}){
       <div class="li-panel">
         <div class="li-char" id="liKick">${svg(0,'kick',true)}</div>
         <div class="li-brand-row">
-          <img class="li-badge" src="assets/brand/kym-badge.png" alt="">
-          <img class="li-word" src="assets/brand/KYM-7.png" alt="踢你妈">
+          <img class="li-badge" src="assets/brand/kym-badge.webp" alt="">
+          <img class="li-word" src="assets/brand/KYM-7.webp" alt="踢你妈">
         </div>
         <span class="li-tag">绿茵赛事 · 数据中心</span>
       </div>
@@ -444,8 +444,8 @@ function launchIntro(options={}){
       <div class="li-panel">
         <div class="li-char" id="liLoss">${svg(0,'loss',true)}</div>
         <div class="li-brand-row">
-          <img class="li-word" src="assets/brand/BYM-7.png" alt="赌你妈">
-          <img class="li-badge" src="assets/brand/bym-badge.png" alt="">
+          <img class="li-word" src="assets/brand/BYM-7.webp" alt="赌你妈">
+          <img class="li-badge" src="assets/brand/bym-badge.webp" alt="">
         </div>
         <span class="li-tag">实盘盘口 · AI 研报</span>
       </div>
@@ -995,8 +995,8 @@ function buildCr7NumberWallHtml(rows=5){
 
 // Scrolling diagonal marquee wall of Man Utd crest + manager silhouettes for Man Utd transition ("飘屏")
 const UTD_WALL_COACHES=[
-  'ferguson.png','solskjaer.png','mourinho.png','ten-hag.png',
-  'van-gaal.png','amorim.png','carrick.png','pochettino.png'
+  'ferguson.webp','solskjaer.webp','mourinho.webp','ten-hag.webp',
+  'van-gaal.webp','amorim.webp','carrick.webp','pochettino.webp'
 ];
 function buildUtdCoachWallHtml(rows=5){
   let html='<div class="crest-wall utd-sil-wall" aria-hidden="true">';
@@ -1004,7 +1004,7 @@ function buildUtdCoachWallHtml(rows=5){
     const items=[];
     for(let c=0;c<12;c++){
       if(c%2===0){
-        items.push('<span class="cw-chip utd-crest-chip"><img src="assets/utd/manutd-watermark.png" alt=""></span>');
+        items.push('<span class="cw-chip utd-crest-chip"><img src="assets/utd/manutd-watermark.webp" alt=""></span>');
       }else{
         const coach=UTD_WALL_COACHES[(r*3+Math.floor(c/2))%UTD_WALL_COACHES.length];
         items.push('<span class="cw-chip utd-coach-chip"><img src="assets/utd/'+coach+'" alt=""></span>');

@@ -1,0 +1,59 @@
+/* =========================================================================
+   足一把 · 生涯模拟器（纯本地离线版 + 绿茵透明融合主题）
+   ========================================================================= */
+
+html.bg-pitch, html.bg-pitch body {
+  background: transparent !important;
+}
+
+html.bg-pitch .topbar {
+  background: rgba(5, 19, 15, 0.56) !important;
+  backdrop-filter: blur(14px);
+  border-bottom-color: rgba(110, 231, 183, 0.14) !important;
+}
+
+html.bg-pitch .card,
+html.bg-pitch .modal,
+html.bg-pitch .intro-start,
+html.bg-pitch .event-card,
+html.bg-pitch .choice {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+/* 纯本地版屏蔽外部更新弹窗、首页更新提示与外链赞助栏 */
+#news-modal,
+#home-news,
+.footer,
+#thanks {
+  display: none !important;
+}
+
+.topbar {
+  padding-right: 1rem !important;
+  justify-content: space-between !important;
+}
+
+.topbar-tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.topbar-tools .corner-btn {
+  position: static !important;
+  transform: none !important;
+}
+
+.local-foot {
+  text-align: center;
+  margin: 24px auto 20px;
+  font-size: 12px;
+  color: rgba(168, 195, 182, 0.55);
+  letter-spacing: 0.08em;
+}
+
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-thumb { background: rgba(128, 150, 140, 0.32); border-radius: 99px; }
+::-webkit-scrollbar-track { background: transparent; }

@@ -1,0 +1,113 @@
+/* =========================================================================
+   足一把 · 他是谁？（看转会猜球员）纯本地离线版 + 「绿茵透明」默认主题
+   ========================================================================= */
+
+html.bg-pitch {
+  --bg: transparent;
+  --panel: rgba(7, 24, 19, 0.76);
+  --line: rgba(110, 231, 183, 0.16);
+  --line-strong: rgba(110, 231, 183, 0.36);
+  --text: #f0fdf4;
+  --text-2: #a7d7c5;
+  --dim: #79a797;
+  --accent: #34d399;
+  --accent-fg: #041911;
+  --tile: transparent;
+  --tile-line: rgba(110, 231, 183, 0.25);
+  --crest-outline: #ecfdf5;
+  --x: rgba(10, 32, 26, 0.72);
+}
+
+html.bg-pitch, html.bg-pitch body {
+  background: transparent !important;
+}
+
+html.bg-pitch #topbar {
+  padding-top: 22px;
+  padding-bottom: 16px;
+}
+
+html.bg-pitch .home-card,
+html.bg-pitch .modal-box,
+html.bg-pitch #guess-input,
+html.bg-pitch .suggest {
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+html.bg-pitch .modal {
+  background: rgba(2, 10, 8, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+/* 第 4 枚主题胶囊：绿茵融合 */
+.swatch[data-theme="bg-pitch"] span {
+  background: linear-gradient(135deg, #34d399, #065f46) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+/* 顶栏快捷切换姊妹本地游戏 */
+.kym-sis-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto 0 18px;
+}
+
+.kym-sis-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.kym-sis-btn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+/* 纯本地版隐藏对战导航与外链页脚 */
+#nav-bar, #credit, #bt-area, #news, #rank, .mirror-note {
+  display: none !important;
+}
+
+.home-modes {
+  grid-template-columns: 1fr !important;
+  max-width: 480px;
+  margin: 20px auto 0;
+}
+
+.res-btn-row {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+.btn-dqd-jump {
+  background: linear-gradient(135deg, #10b981, #059669) !important;
+  color: #03150e !important;
+  border-color: rgba(52, 211, 153, 0.5) !important;
+  font-weight: 700 !important;
+}
+
+.local-foot {
+  text-align: center;
+  margin: 24px auto 16px;
+  font-size: 12px;
+  color: var(--dim);
+  letter-spacing: 0.06em;
+}
+
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-thumb { background: rgba(128, 150, 140, 0.32); border-radius: 99px; }
+::-webkit-scrollbar-track { background: transparent; }

@@ -16,6 +16,7 @@ const HUB_LEAGUES=[
 
 const NEWS_CHANNELS=[
   {id:'1',name:'🔥 头条'},
+  {id:'video',name:'🎬 官方视频'},
   {id:'3',name:'英超',cid:'4'},
   {id:'5',name:'西甲',cid:'3'},
   {id:'4',name:'意甲',cid:'9'},
@@ -262,7 +263,7 @@ function checkKickoffReminders(){
       });
       try{
         if('Notification' in window&&Notification.permission==='granted'){
-          new Notification('GREEN PITCH · '+head,{body,silent:false});
+          new Notification('踢你妈 KYM · '+head,{body,silent:false});
         }
       }catch{}
     }
@@ -297,11 +298,13 @@ async function silentHubAutoRefresh(){
       let likelyLive=hi.status==='Playing'||(Number.isFinite(ko)&&Date.now()>=ko-60000&&Date.now()<=ko+3*3600000&&hi.status!=='Played');
       if(!likelyLive)return;
       let mid=String(dqdDetailData.id);
-      let [ovRes,lnRes]=await Promise.all([
+      let [ovRes,lnRes,page]=await Promise.all([
         invoke('dqd_match_overview',{id:mid}).catch(()=>null),
-        invoke('dqd_match_lineup',{id:mid}).catch(()=>null)
+        invoke('dqd_match_lineup',{id:mid}).catch(()=>null),
+        invoke('dqd_detail',{kind:'match',id:mid}).catch(()=>null)
       ]);
-      if(appMode!=='hub'||dqdTab!=='detail'||String(dqdDetailData?.id)!==mid)return;
+      if(appMode!=='hub'||dqdTab!=='detail'||dqdDetailData?.kind!=='match'||String(dqdDetailData.id)!==mid||isAnyDialogOpen()||!(ovRes||lnRes||page))return;
+      if(page?.html){try{const h=parseDqdHtml('match',page.html,dqdDetailData.meta||{}).header;if(h?.status)dqdDetailData.header=h}catch{}}
       if(ovRes)dqdDetailData.overview=ovRes;
       if(lnRes)dqdDetailData.lineup=lnRes;
       hubLastAutoSync=now().slice(0,5);
@@ -340,22 +343,41 @@ async function clearHubAllCaches(){
 async function openHubSettings(){
   let st=await invoke('cache_manage',{action:'stats'}).catch(()=>({files:0,bytes:0,ramEntries:0}));
   let mb=((st.bytes||0)/1048576).toFixed(2);
-  show('<div class="col" style="gap:14px">'
-    +'<div class="row" style="justify-content:space-between;padding:12px 14px;border-radius:11px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09)">'
-    +'<div><b style="color:#fff">赌你妈模块</b><div class="muted" style="margin-top:2px">开启后显示顶部入口、比赛查盘按钮和双品牌开场。仅在本机生效。</div></div>'
-    +'<button role="switch" aria-label="赌你妈模块" aria-checked="'+bymEnabled+'" class="'+(bymEnabled?'btn':'btn-ghost')+'" style="padding:6px 14px" onclick="toggleBymSetting()">'+(bymEnabled?'已开启':'已关闭')+'</button></div>'
-    +'<div class="row" style="justify-content:space-between;padding:12px 14px;border-radius:11px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09)">'
-    +'<div><b style="color:#fff">⚡ 实时比分 30 秒自动刷新</b><div class="muted" style="margin-top:2px">自动同步今日赛程与进行中比赛的比分与事件'+(hubLastAutoSync?(' · 上次同步 '+hubLastAutoSync):'')+'</div></div>'
-    +'<button class="'+(hubAutoRefresh?'btn':'btn-ghost')+'" style="padding:6px 14px;font-size:12.5px" onclick="toggleHubAutoRefresh()">'+(hubAutoRefresh?'已开启':'已关闭')+'</button></div>'
-    +'<div class="row" style="justify-content:space-between;padding:12px 14px;border-radius:11px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09)">'
-    +'<div><b style="color:#fff">🖼 高清球员立绘 &amp; 接口缓存</b><div class="muted" style="margin-top:2px">磁盘缓存 '+esc(st.files||0)+' 张（'+mb+' MB）· 内存 LRU '+playerCutoutCache.size+'/40 张 · 接口 '+esc(st.ramEntries||0)+' 条</div></div>'
-    +'<button class="btn-ghost" style="padding:6px 13px;font-size:12.5px;color:#fda4af;border-color:rgba(244,63,94,.38)" onclick="clearHubAllCaches()">🧹 一键清理</button></div>'
-    +'<div style="padding:11px 14px;border-radius:11px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);font-size:12.5px;color:rgba(203,213,225,.84);line-height:1.8">'
-    +'<b style="color:#6ee7b7;display:block;margin-bottom:4px">⌨ 常用快捷操作</b>'
-    +'• <code>Ctrl + K</code> 全局搜索球队 / 球员 / 新闻<br>'
-    +'• <code>Alt + ←</code> / <code>Esc</code> / <code>鼠标后退侧键</code> 返回上一页（自动恢复滚动位置）<br>'
-    +'• 比赛中心 <code>← / →</code> 切换焦点对决 · 日期区鼠标滚轮切日<br>'
-    +'• 赛程或详情页点 <code>🔔 开赛提醒</code>，开球前 5 分钟自动浮窗通知</div></div>');
+  let goalOn=typeof DqdPro!=='undefined'?DqdPro.getGoalAlertsOn():true;
+  let sndOn=typeof DqdPro!=='undefined'?DqdPro.getGoalSoundOn():true;
+  let ambOn=typeof KymStudio!=='undefined'?KymStudio.isAmbientOn():false;
+  show('<div class="dp-settings-wrap">'
+    +'<div class="dp-set-card" style="flex-direction:column;align-items:stretch;gap:6px">'
+      +'<div class="row"><b>🎨 主队应援色皮肤（全局动态换肤）</b><span class="sp"></span><button type="button" class="btn-ghost" style="padding:3px 10px;font-size:11.5px" onclick="KymStudio?.openPersonalProfile()">🎖️ 我的年度档案</button></div>'
+      +(typeof KymStudio!=='undefined'?KymStudio.getClubThemesHtml():'')
+    +'</div>'
+    +'<div class="dp-set-card">'
+      +'<div><b>🎲 赌你妈 PRO 模块</b><div class="muted">开启后显示顶部入口、免登录百家欧亚盘、比赛查盘与双品牌开场。仅在本机生效。</div></div>'
+      +'<button role="switch" aria-label="赌你妈模块" aria-checked="'+bymEnabled+'" class="'+(bymEnabled?'btn':'btn-ghost')+'" onclick="toggleBymSetting()">'+(bymEnabled?'已开启':'已关闭')+'</button></div>'
+    +'<div class="dp-set-card">'
+      +'<div><b>⚡ 实时比分 30 秒静默同步</b><div class="muted">自动刷新比赛日与进行中赛事的比分与事件'+(hubLastAutoSync?(' · 上次同步 '+hubLastAutoSync):'')+'</div></div>'
+      +'<button class="'+(hubAutoRefresh?'btn':'btn-ghost')+'" onclick="toggleHubAutoRefresh()">'+(hubAutoRefresh?'已开启':'已关闭')+'</button></div>'
+    +'<div class="dp-set-card">'
+      +'<div><b>⚽ 关注与豪门实时进球提醒</b><div class="muted">即使窗口最小化也在后台持续监测，破门瞬间弹出桌面通知与金色浮窗。</div></div>'
+      +'<button class="'+(goalOn?'btn':'btn-ghost')+'" onclick="DqdPro.toggleGoalAlerts()">'+(goalOn?'已开启':'已关闭')+'</button></div>'
+    +'<div class="dp-set-card">'
+      +'<div><b>🔊 进球欢呼提示音 &amp; 🌧 球场氛围音效</b><div class="muted">纯本地 Web Audio 合成球场和弦、老特拉福德雨夜与机械翻页声。</div></div>'
+      +'<div class="row" style="gap:6px"><button class="btn-ghost" onclick="DqdPro.playGoalSound()" title="试听进球音效">▶ 试听</button><button class="'+(sndOn?'btn':'btn-ghost')+'" onclick="DqdPro.toggleGoalSound()">'+(sndOn?'进球音开':'进球音关')+'</button><button class="'+(ambOn?'btn':'btn-ghost')+'" onclick="KymStudio?.toggleAmbient();openHubSettings()">'+(ambOn?'氛围音开':'氛围音关')+'</button></div></div>'
+    +'<div class="dp-set-card">'
+      +'<div><b>🖼 立绘与接口缓存管理</b><div class="muted">磁盘立绘 '+esc(st.files||0)+' 张（'+mb+' MB）· 内存 LRU '+playerCutoutCache.size+'/40 张 · 接口 '+esc(st.ramEntries||0)+' 条</div></div>'
+      +'<button class="btn-ghost" style="color:#fda4af;border-color:rgba(244,63,94,.38)" onclick="clearHubAllCaches()">🧹 一键清理</button></div>'
+    +'<div class="dp-kbd-card">'
+      +'<b>⌨ 桌面端快捷操控一览</b>'
+      +'<div class="dp-kbd-grid">'
+        +'<span><kbd>Ctrl + K</kbd> 全局命令与实时联想面板</span>'
+        +'<span><kbd>Ctrl + Shift + B</kbd> 老板键 · 秒切代码终端</span>'
+        +'<span><kbd>Alt + P</kbd> 切换窗口置顶看球</span>'
+        +'<span><kbd>F11</kbd> 一键真全屏模式</span>'
+        +'<span><kbd>Alt + ← / →</kbd> 或鼠标侧键 后退/前进</span>'
+        +'<span><kbd>双击顶栏</kbd> 最大化 / 还原窗口（自动记忆位置）</span>'
+      +'</div></div></div>');
+  const h3=document.querySelector('#info > .row > h3');
+  if(h3){h3.textContent='⚙ 踢你妈 KYM · 偏好设置与快捷键';document.querySelector('#info')?.addEventListener('close',()=>{h3.textContent='提示'},{once:true})}
 }
 
 function saveMatchesDiskCache(data){
@@ -508,11 +530,56 @@ function extractNuxtData(html){
   }
 }
 
+function buildNativeVideoBox(src,poster=''){
+  const safeSrc=/^https?:\/\//i.test(String(src||''))?String(src).trim():'';
+  if(!safeSrc)return '';
+  const safePoster=/^https?:\/\//i.test(String(poster||''))?String(poster).trim():'';
+  return '<div class="kym-vid-box">'
+    +'<video class="kym-vid-el" controls playsinline preload="metadata" referrerpolicy="no-referrer"'
+      +(safePoster?' poster="'+esc(safePoster)+'"':'')+' src="'+esc(safeSrc)+'"></video>'
+    +'<div class="kym-vid-tools">'
+      +'<span class="pill ok">🎬 懂球帝原生高清视频</span>'
+      +'<span class="sp"></span>'
+      +'<span class="muted" style="font-size:11px">倍速</span>'
+      +[1,1.25,1.5,2].map(r=>'<button type="button" class="kym-vid-spd'+(r===1?' on':'')+'" onclick="setArtVideoRate(this,'+r+')">'+r+'x</button>').join('')
+      +'<button type="button" class="btn-ghost" style="padding:3px 9px;font-size:11.5px" onclick="toggleArtVideoPip(this)">🗗 画中画</button>'
+    +'</div></div>';
+}
+function setArtVideoRate(btn,rate){
+  const box=btn.closest('.kym-vid-box');
+  const v=box?.querySelector('video');
+  if(!v)return;
+  v.playbackRate=rate;
+  box.querySelectorAll('.kym-vid-spd').forEach(b=>b.classList.toggle('on',b===btn));
+}
+function toggleArtVideoPip(btn){
+  const v=btn.closest('.kym-vid-box')?.querySelector('video');
+  if(!v)return;
+  if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});
+  else if(v.requestPictureInPicture)v.requestPictureInPicture().catch(()=>{});
+}
+
 function sanitizeArticleHtml(raw){
   if(!raw)return '';
   const doc=new DOMParser().parseFromString(raw,'text/html');
+  // Convert Dongqiudi <div class="video" src="https://...mp4"> & <video> into safe native player placeholders BEFORE stripping attributes
+  const videoSlots=[];
+  doc.querySelectorAll('div.video[src], video[src], video').forEach(el=>{
+    let src=el.getAttribute('src')||el.querySelector('source')?.getAttribute('src')||'';
+    let thumb=el.getAttribute('thumb')||el.getAttribute('poster')||'';
+    if(/^https?:\/\//i.test(src)){
+      const idx=videoSlots.length;
+      videoSlots.push(buildNativeVideoBox(src,thumb));
+      const mk=doc.createElement('p');
+      mk.setAttribute('data-kym-vslot',String(idx));
+      el.replaceWith(mk);
+    }else{
+      el.remove();
+    }
+  });
   doc.querySelectorAll('script,style,iframe,object,embed,form,input,button,noscript,video').forEach(el=>el.remove());
   doc.querySelectorAll('*').forEach(el=>{
+    if(el.hasAttribute('data-kym-vslot'))return;
     for(let attr of [...el.attributes]){
       let nm=attr.name.toLowerCase();
       if(nm.startsWith('on')||nm==='style'||nm==='class'||nm==='id')el.removeAttribute(attr.name);
@@ -523,6 +590,8 @@ function sanitizeArticleHtml(raw){
       if(realSrc)el.setAttribute('src',realSrc);
       el.setAttribute('referrerpolicy','no-referrer');
       el.setAttribute('loading','lazy');
+      el.setAttribute('class','kym-lb-img');
+      el.setAttribute('title','点击放大查看高清图');
     }
     if(el.tagName==='A'){
       let href=el.getAttribute('href')||'';
@@ -535,7 +604,11 @@ function sanitizeArticleHtml(raw){
       }
     }
   });
-  return doc.body.innerHTML;
+  let out=doc.body.innerHTML;
+  videoSlots.forEach((vHtml,idx)=>{
+    out=out.replace('<p data-kym-vslot="'+idx+'"></p>',vHtml);
+  });
+  return out;
 }
 
 // ================================================================
@@ -548,14 +621,14 @@ function getCurrentSceneKey(){
 }
 function getActiveStageEl(){
   if(appMode!=='hub')return $('main.bet-main')||$('.shell');
-  for(const sel of ['#mcStage','#schStage','#dirStage','#matchStage','#playerStage','#teamStage','#cr7Stage','#utdStage','#hubSheet']){
+  for(const sel of ['#mcStage','#schStage','#dirStage','#matchStage','#playerStage','#teamStage','#cr7Stage','#utdStage','#memeUniStage','#gameStage','#hubSheet']){
     const el=$(sel);
     if(el&&el.style.display!=='none')return el;
   }
   return null;
 }
 function clearAllStageExits(){
-  for(const sel of ['#mcStage','#schStage','#dirStage','#matchStage','#playerStage','#teamStage','#cr7Stage','#utdStage','#hubSheet','main.bet-main']){
+  for(const sel of ['#mcStage','#schStage','#dirStage','#matchStage','#playerStage','#teamStage','#cr7Stage','#utdStage','#memeUniStage','#gameStage','#hubSheet','main.bet-main']){
     $(sel)?.classList.remove('stage-exit');
   }
 }
@@ -589,7 +662,9 @@ function switchPaneWithFade(selector,action){
   if(!el){action();return}
   el.classList.remove('pane-enter','ws-anim');
   el.classList.add('pane-exit');
-  setTimeout(()=>{
+  clearTimeout(el._paneTimer);
+  el._paneTimer=setTimeout(()=>{
+    if(!el.isConnected)return;
     el.classList.remove('pane-exit');
     action();
   },115);
@@ -690,37 +765,55 @@ function closeAllHubPopovers(){
 // ================================================================
 // Navigation, Floating League Emblem Dock & Data Loaders
 // ================================================================
+const hubForwardStack=[];
 function pushHubHistory(){
   if(dqdTab==='detail'&&dqdDetailData?.loading)return;
+  hubForwardStack.length=0;
   let sc=getActiveScrollState();
   hubHistory.push({tab:dqdTab,detail:dqdDetailData,subTab:dqdDetailSubTab,plSub:plSubTab,scrollSel:sc.scrollSel,scrollTop:sc.scrollTop});
   if(hubHistory.length>20)hubHistory.shift();
+}
+function restoreHubSnap(snap){
+  let nextKey=snap.tab==='detail'&&snap.detail
+    ?('hub:detail:'+(snap.detail.kind||'')+':'+(snap.detail.id||''))
+    :('hub:'+snap.tab);
+  window.__hubGoingBack=true;
+  try{
+    runSceneTransition(nextKey,()=>{
+      dqdTab=snap.tab;
+      if(snap.tab==='detail'){
+        dqdDetailData=snap.detail;
+        dqdDetailSubTab=snap.subTab||'squad';
+        plSubTab=snap.plSub||'overview';
+      }
+      updateNavActive();render();
+      if(snap.scrollSel&&snap.scrollTop>0){
+        requestAnimationFrame(()=>{let sEl=$(snap.scrollSel);if(sEl)sEl.scrollTop=snap.scrollTop});
+      }
+    },{isBack:true});
+  }finally{
+    window.__hubGoingBack=false;
+  }
 }
 function goHubBack(){
   dqdReqSeq++;
   dqdBusy=false;
   let prev=hubHistory.pop();
   if(!prev){openHubTab('home');return}
-  let nextKey=prev.tab==='detail'&&prev.detail
-    ?('hub:detail:'+(prev.detail.kind||'')+':'+(prev.detail.id||''))
-    :('hub:'+prev.tab);
-  window.__hubGoingBack=true;
-  try{
-    runSceneTransition(nextKey,()=>{
-      dqdTab=prev.tab;
-      if(prev.tab==='detail'){
-        dqdDetailData=prev.detail;
-        dqdDetailSubTab=prev.subTab||'squad';
-        plSubTab=prev.plSub||'overview';
-      }
-      updateNavActive();render();
-      if(prev.scrollSel&&prev.scrollTop>0){
-        requestAnimationFrame(()=>{let sEl=$(prev.scrollSel);if(sEl)sEl.scrollTop=prev.scrollTop});
-      }
-    },{isBack:true});
-  }finally{
-    window.__hubGoingBack=false;
-  }
+  let sc=getActiveScrollState();
+  hubForwardStack.push({tab:dqdTab,detail:dqdDetailData,subTab:dqdDetailSubTab,plSub:plSubTab,scrollSel:sc.scrollSel,scrollTop:sc.scrollTop});
+  if(hubForwardStack.length>20)hubForwardStack.shift();
+  restoreHubSnap(prev);
+}
+function goHubForward(){
+  if(!hubForwardStack.length)return;
+  dqdReqSeq++;
+  dqdBusy=false;
+  let next=hubForwardStack.pop();
+  let sc=getActiveScrollState();
+  hubHistory.push({tab:dqdTab,detail:dqdDetailData,subTab:dqdDetailSubTab,plSub:plSubTab,scrollSel:sc.scrollSel,scrollTop:sc.scrollTop});
+  if(hubHistory.length>20)hubHistory.shift();
+  restoreHubSnap(next);
 }
 
 function renderHubLeagueRail(){
@@ -760,10 +853,12 @@ async function openHubTab(tab){
     }else if(tab==='directory'){
       if(!dqdLeagueData){await loadDqdLeague(dqdLeagueCid,dqdLeagueTab);return}
     }else if(tab==='cr7'){
+      if(typeof KymStudio!=='undefined')KymStudio.track('cr7Visits');
       if(!sameTab&&!returningFromDetail)cr7MemeState.obsessionSvg=generateCr7GoalField();
       loadCr7MemeData();
       // SevenMotion signals the reveal after its cover has cleared.
     }else if(tab==='utd'){
+      if(typeof KymStudio!=='undefined')KymStudio.track('utdVisits');
       loadUtdMemeData();
       setTimeout(()=>triggerEditorialReveal('utdStage'),30);
     }
@@ -821,6 +916,7 @@ async function loadDqdNews(tabId,append=false){
   dqdNewsTab=tid;
   workspace='dqd';dqdTab='news';
   updateNavActive();
+  if(tid==='video'){dqdReqSeq++;dqdBusy=false;render();return}
   if(!append&&dqdNewsCache.has(tid)){dqdReqSeq++;dqdBusy=false;dqdNewsData=dqdNewsCache.get(tid);render();return}
   if(append){
     let nextUrl=dqdNewsData?.next;
@@ -1040,6 +1136,21 @@ async function loadDqdLeague(cid,tab,force=false){
   updateNavActive();
   ensureLeagueSeasons(dqdLeagueCid);
 
+  // Fast JSON Data Hall tabs (48-stat player rankings, 49-stat team rankings, history hall, world rankings)
+  if(['person','team','history','world'].includes(dqdLeagueTab)){
+    if(dqdLeagueTab!=='person'&&dqdLeagueTab!=='team')dqdSeasonId='';
+    dqdBusy=false;
+    if(!dqdStandingsCache.has(dqdLeagueCid+':standings')){
+      invoke('dqd_standing_fast',{cid:dqdLeagueCid}).then(j=>{
+        let p=j?parseStandingsJson(j):null;
+        if(p?.rows?.length){dqdStandingsCache.set(dqdLeagueCid+':standings',{cid:dqdLeagueCid,tab:'standings',...p});if(dqdTab==='directory')renderDirStage()}
+      }).catch(()=>{});
+    }
+    dqdLeagueData=dqdStandingsCache.get(dqdLeagueCid+':standings')||{cid:dqdLeagueCid,tab:dqdLeagueTab,rows:[]};
+    render();
+    return;
+  }
+
   let fetchTab=dqdLeagueTab==='clubs'?'standings':dqdLeagueTab;
   if(fetchTab!=='standings')dqdSeasonId='';
   if(dqdSeasonId&&fetchTab==='standings'){
@@ -1140,7 +1251,7 @@ function parseDqdHtml(kind,html,meta={}){
       return {
         kind:'player',title:base.person_name||meta.name||'球员',base,
         honors:nuxt.detail?.honor_info||[],transfers:nuxt.detail?.transfer_info||[],injuries:nuxt.detail?.injury_info||[],
-        ability:nuxt.ability||null,recentMatches:nuxt.recentMatches||[],statsRaw:nuxt.statsRaw||null,teammates:nuxt.teammates?.data?.list||[],
+        ability:nuxt.ability||null,recentMatches:nuxt.recentMatches?.list||nuxt.recentMatches||[],statsRaw:nuxt.statsRaw||null,teammates:nuxt.teammates?.data?.list||[],
         meta:{...meta,img:base.person_logo||meta.img,sub:[base.person_en_name,base.nationality,base.team_name].filter(Boolean).join(' · ')}
       };
     }
@@ -1185,6 +1296,7 @@ async function openDqdDetail(kind,id,meta={}){
       if(kind==='match'){
         let hasPlayed=!!((dqdDetailData.overview?.statistics?.list?.length)||(dqdDetailData.overview?.events&&Object.keys(dqdDetailData.overview.events).length));
         dqdDetailSubTab=hasPlayed?'stats':'preview';
+        if(typeof DqdPro!=='undefined')DqdPro.hydrateMatchExtras(dqdDetailData);
       }else if(kind==='player'){
         fetchPlayerCutout(realId,dqdDetailData.base?.person_en_name||'',dqdDetailData.base?.person_logo||dqdDetailData.meta?.img||'',false);
       }
@@ -1237,6 +1349,7 @@ async function openDqdDetail(kind,id,meta={}){
         let obj={...parsed,id:realId,url:res.url};
         dqdDetailData=obj;
         lruSet(dqdDetailCache,cKey,{ts:Date.now(),data:obj},30);
+        if(typeof DqdPro!=='undefined')DqdPro.hydrateMatchExtras(obj);
 
         // Render immediately first! Then stream both teams' last-match Starting XI non-blocking in background
         let recA=parsed.analysis?.recent_record?.team_A?.[0];
@@ -1275,16 +1388,24 @@ async function openDqdDetail(kind,id,meta={}){
         if(kind==='player'){
           if(meta.enName)fetchPlayerCutout(realId,meta.enName,meta.img||'',false);
           else fetchPlayerCutout(realId,'','',true);
-        }
-        let res=await invoke('dqd_detail',{kind,id:realId});
-        if(seq!==dqdReqSeq)return;
-        let parsed=parseDqdHtml(kind,res.html||'',meta);
-        dqdDetailData={...parsed,id:realId,url:res.url};
-        lruSet(dqdDetailCache,cKey,{ts:Date.now(),data:dqdDetailData},30);
-        if(kind==='player'){
+          let [res,jsonDet]=await Promise.all([
+            invoke('dqd_detail',{kind,id:realId}).catch(()=>({html:'',url:''})),
+            invoke('dqd_person_detail_json',{id:realId}).catch(()=>null)
+          ]);
+          if(seq!==dqdReqSeq)return;
+          let parsed=parseDqdHtml(kind,res?.html||'',meta);
+          if(jsonDet&&typeof DqdPro!=='undefined')DqdPro.mergePlayerJson(parsed,jsonDet);
+          dqdDetailData={...parsed,id:realId,url:res?.url||''};
+          lruSet(dqdDetailCache,cKey,{ts:Date.now(),data:dqdDetailData},30);
           let enName=parsed.base?.person_en_name||'';
           let fallbackImg=parsed.base?.person_logo||meta.img||'';
           fetchPlayerCutout(realId,enName,fallbackImg,false);
+        }else{
+          let res=await invoke('dqd_detail',{kind,id:realId});
+          if(seq!==dqdReqSeq)return;
+          let parsed=parseDqdHtml(kind,res.html||'',meta);
+          dqdDetailData={...parsed,id:realId,url:res.url};
+          lruSet(dqdDetailCache,cKey,{ts:Date.now(),data:dqdDetailData},30);
         }
       }
     }catch(e){
@@ -1448,14 +1569,39 @@ async function openDqdArticle(id,meta={}){
     updateNavActive();
     dqdBusy=true;dqdDetailData={loading:true,kind:'article',id:String(id),meta};render();
     try{
-      let res=await invoke('dqd_article',{id:String(id)});
-      let nuxt=extractNuxtData(res.html||'');
-      let art=nuxt?.article||{};
+      let bundle=await invoke('dqd_article_bundle',{id:String(id)}).catch(()=>null);
+      let det=bundle?.detail||{};
+      let body=det?.body||'';
+      let title=det?.title||meta.title||'新闻详情';
+      let author=det?.writer||det?.source||'懂球帝';
+      let time=det?.time||det?.show_time||meta.time||'';
+      let rel=Array.isArray(bundle?.relative)?bundle.relative.map(r=>({id:String(r.id||''),title:r.title||'',time:r.time||''})).filter(r=>r.id&&r.title):[];
+      let url='https://www.dongqiudi.com/articles/'+String(id)+'.html';
+      if(!body){
+        let res=await invoke('dqd_article',{id:String(id)});
+        let nuxt=extractNuxtData(res.html||'');
+        let art=nuxt?.article||{};
+        body=art.body||art.rawBody||'';
+        title=art.title||title;
+        author=art.author||art.source||author;
+        time=art.time||art.publishedAt||time;
+        if(!rel.length)rel=nuxt?.relatedNews||[];
+        url=res.url||url;
+      }
+      let cleanBody=sanitizeArticleHtml(body);
+      let topVideoSrc=meta.videoSrc||det?.video_info?.video_src||'';
+      let topPoster=meta.poster||det?.video_info?.video_image||det?.thumb||'';
+      if(topVideoSrc&&!cleanBody.includes('<video')){
+        cleanBody=buildNativeVideoBox(topVideoSrc,topPoster)+cleanBody;
+      }
       dqdDetailData={
-        kind:'article',id:String(id),title:art.title||meta.title||'新闻详情',
-        author:art.author||art.source||'懂球帝',time:art.time||art.publishedAt||meta.time||'',
-        category:art.category||'',bodyHtml:sanitizeArticleHtml(art.body||art.rawBody||''),
-        relatedNews:nuxt?.relatedNews||[],url:res.url,meta
+        kind:'article',id:String(id),title,author,time,
+        visits:det?.visit_total||0,
+        editorWord:det?.editor_word||'',
+        category:meta.tag||(topVideoSrc?'🎬 官方视频':''),
+        bodyHtml:cleanBody,
+        comments:bundle?.comments||null,
+        relatedNews:rel,url,meta
       };
     }catch(e){dqdDetailData={error:typeof e==='string'?e:String(e),kind:'article',id:String(id),meta}}
     finally{dqdBusy=false;render()}
@@ -1463,55 +1609,136 @@ async function openDqdArticle(id,meta={}){
 }
 
 // ================================================================
-// Embedded Mini-Game Overlay Sync (足一把 · 彻底防置顶竞态)
+// Pure Local Offline Mini-Game Suite (足一把 / 看转会猜球员 / 生涯模拟器)
+// 100% 本地离线同源 iframe 舞台：零外挂子 WebView 遮挡，保留游戏进度，支持一键同步官方题库
 // ================================================================
-let gameSyncRaf=null;
+const LOCAL_GAMES={
+  zuyiba:{id:'zuyiba',name:'足一把',ico:'⚽',src:'games/zuyiba/index.html',syncable:true},
+  playerclubs:{id:'playerclubs',name:'看转会',ico:'🔄',src:'games/playerclubs/index.html',syncable:true},
+  'career-sim':{id:'career-sim',name:'生涯模拟',ico:'🏆',src:'games/career-sim/index.html',syncable:false},
+  'mv-guess':{id:'mv-guess',name:'看身价',ico:'📉',src:'games/kym-arcade/index.html?mode=mv-guess',syncable:false},
+  'comment-guess':{id:'comment-guess',name:'看神评',ico:'💬',src:'games/kym-arcade/index.html?mode=comment-guess',syncable:false},
+  'squad-gacha':{id:'squad-gacha',name:'梦幻11人',ico:'🃏',src:'games/kym-arcade/index.html?mode=squad-gacha',syncable:false}
+};
+let activeLocalGame=(()=>{
+  try{const g=localStorage.getItem('kym_active_local_game');return LOCAL_GAMES[g]?g:'zuyiba'}catch{return 'zuyiba'}
+})();
+let localGameSyncing=false;
+
 function isAnyDialogOpen(){return !![...document.querySelectorAll('dialog')].some(d=>d.open)}
-function shouldShowGame(){
-  let searchOpen=$('#searchPop')&&!$('#searchPop').classList.contains('collapsed');
-  return appMode==='hub'&&workspace==='dqd'&&dqdTab==='game'&&!dqdBusy&&!isAnyDialogOpen()&&!searchOpen;
-}
 function forceHideGameNow(){
-  cancelAnimationFrame(gameSyncRaf);
-  dqdGameActive=false;
   if(dqdGameEverCreated){
-    invoke('hide_game_view').catch(()=>{});
+    dqdGameEverCreated=false;
+    invoke('close_game_view').catch(()=>{});
   }
-}
-function syncGameOverlay(navigate=false){
-  cancelAnimationFrame(gameSyncRaf);
-  if(!shouldShowGame()){
-    forceHideGameNow();
-    return;
-  }
-  gameSyncRaf=requestAnimationFrame(()=>{
-    if(!shouldShowGame()){forceHideGameNow();return}
-    let host=$(targetBody());
-    if(!host)return;
-    let r=host.getBoundingClientRect();
-    if(r.width<100||r.height<100)return;
-    dqdGameEverCreated=true;
-    dqdGameActive=true;
-    invoke('show_game_view',{x:Math.round(r.left),y:Math.round(r.top),width:Math.round(r.width),height:Math.round(r.height),url:dqdGameUrl,navigate}).catch(e=>{
-      dqdGameActive=false;
-      put(targetBody(),'<div class="blank"><h3>无法加载内嵌小游戏</h3>'+esc(e)+'<div style="margin-top:12px"><button class="btn" onclick="openGamePopout()">改为独立窗口打开足一把</button></div></div>');
-    });
-  });
-}
-function switchGameUrl(u){dqdGameUrl=u;dqdTab='game';workspace='dqd';updateNavActive();render();syncGameOverlay(true)}
-async function reloadGameView(){try{await invoke('reload_game_view')}catch{}}
-async function closeGameView(){
-  cancelAnimationFrame(gameSyncRaf);
   dqdGameActive=false;
-  dqdGameEverCreated=false;
-  try{await invoke('close_game_view')}catch{}
+}
+function syncGameOverlay(){/* Local iframe requires zero child-webview bounds syncing */}
+
+function renderLocalGameStage(){
+  const stage=$('#gameStage');
+  if(!stage)return;
+  const g=LOCAL_GAMES[activeLocalGame]||LOCAL_GAMES.zuyiba;
+  let bar=stage.querySelector('.game-stage-bar');
+  let frame=stage.querySelector('#localGameFrame');
+  if(!bar||!frame){
+    stage.innerHTML='<div class="game-stage-bar"></div><iframe id="localGameFrame" class="local-game-frame" allowtransparency="true" title="足一把本地游戏厅"></iframe>';
+    bar=stage.querySelector('.game-stage-bar');
+    frame=stage.querySelector('#localGameFrame');
+  }
+  bar.innerHTML=''
+    +'<div class="row" style="gap:8px">'
+      +'<span class="ws-title" style="font-size:16px">🎮 足一把 · 纯本地离线版</span>'
+      +'<span class="pill ok">离线秒开 · 零对战零天梯</span>'
+    +'</div>'
+    +'<div class="seg">'
+      +Object.values(LOCAL_GAMES).map(item=>'<button type="button" class="'+(item.id===g.id?'on':'')+'" onclick="switchLocalGame(\''+item.id+'\')">'+item.ico+' '+esc(item.name)+'</button>').join('')
+    +'</div>'
+    +'<div class="row" style="gap:7px">'
+      +(g.syncable?'<button type="button" class="btn-ghost" id="btnSyncGameDb" style="padding:5px 11px;font-size:12px" '+(localGameSyncing?'disabled':'')+' onclick="syncLocalGameDb()">'+(localGameSyncing?'⏳ 同步中…':'↻ 同步官方题库')+'</button>':'')
+      +'<button type="button" class="btn-ghost" style="padding:5px 10px;font-size:12px" onclick="reloadGameView()" title="重新载入当前小游戏">↺ 重载</button>'
+    +'</div>';
+  if(frame.dataset.game!==g.id){
+    frame.dataset.game=g.id;
+    frame.src=g.src;
+  }
+}
+
+function switchLocalGame(id){
+  if(!LOCAL_GAMES[id])return;
+  activeLocalGame=id;
+  try{localStorage.setItem('kym_active_local_game',id)}catch{}
+  dqdTab='game';
+  workspace='dqd';
+  updateNavActive();
+  render();
+}
+function switchGameUrl(u){
+  if(String(u).includes('playerclubs'))switchLocalGame('playerclubs');
+  else if(String(u).includes('career-sim'))switchLocalGame('career-sim');
+  else switchLocalGame('zuyiba');
+}
+function reloadGameView(){
+  const frame=$('#localGameFrame');
+  if(!frame)return;
+  const g=LOCAL_GAMES[activeLocalGame]||LOCAL_GAMES.zuyiba;
+  frame.src=g.src+'?r='+Date.now();
+}
+function closeGameView(){
   if(dqdTab==='game')openHubTab('home');
 }
-async function openGamePopout(){
-  forceHideGameNow();
-  try{await invoke('open_game_window',{url:dqdGameUrl})}catch(e){show('打开独立窗口失败：'+esc(e))}
-  if(dqdTab==='game')openHubTab('home');
+async function syncLocalGameDb(){
+  const g=LOCAL_GAMES[activeLocalGame];
+  if(!g||!g.syncable||localGameSyncing)return;
+  localGameSyncing=true;
+  renderLocalGameStage();
+  try{
+    const jsText=await invoke('fetch_local_game_db',{game:g.id});
+    if(!jsText||jsText.length<5000)throw new Error('返回的官方题库内容异常');
+    const stamp=new Date().toLocaleDateString('zh-CN');
+    if(g.id==='zuyiba'){
+      const arr=new Function(jsText+'; return typeof PLAYERS!=="undefined"?PLAYERS:null;')();
+      if(!Array.isArray(arr)||arr.length<400)throw new Error('未能解析出有效的足一把球员数组');
+      localStorage.setItem('kym_zuyiba_db_v1',JSON.stringify(arr));
+      localStorage.setItem('kym_zuyiba_db_meta',JSON.stringify({count:arr.length,syncedAt:stamp}));
+      if(typeof showToast==='function')showToast('足一把官方题库已更新','已同步最新 '+arr.length+' 名球员（本地离线缓存已生效）','⚽',{gold:true});
+    }else if(g.id==='playerclubs'){
+      const parsed=new Function(jsText+'; return {CLUBS:typeof CLUBS!=="undefined"?CLUBS:null,PLAYERS:typeof PLAYERS!=="undefined"?PLAYERS:null};')();
+      if(!parsed?.CLUBS||!Array.isArray(parsed?.PLAYERS)||parsed.PLAYERS.length<200)throw new Error('未能解析出有效的转会题库');
+      localStorage.setItem('kym_playerclubs_db_v1',JSON.stringify(parsed));
+      if(typeof showToast==='function')showToast('看转会题库已更新','已同步最新 '+parsed.PLAYERS.length+' 名球员与 '+Object.keys(parsed.CLUBS).length+' 家俱乐部','🔄',{gold:true});
+    }
+    reloadGameView();
+  }catch(e){
+    if(typeof showToast==='function')showToast('题库同步失败','已保留当前本地离线题库：'+String(e?.message||e),'⚠️');
+  }finally{
+    localGameSyncing=false;
+    renderLocalGameStage();
+  }
 }
+
+async function openPlayerFromGame(cnName,enName){
+  const q=String(cnName||enName||'').trim();
+  if(!q)return;
+  if(typeof showToast==='function')showToast('正在定位球员档案',q+' · 检索懂球帝全景资料…','🔎');
+  try{
+    let res=await invoke('dqd_search',{keyword:q});
+    let persons=Array.isArray(res?.persons)?res.persons:(Array.isArray(res?.data?.persons)?res.data.persons:[]);
+    if(!persons.length&&enName&&enName!==q){
+      res=await invoke('dqd_search',{keyword:enName});
+      persons=Array.isArray(res?.persons)?res.persons:(Array.isArray(res?.data?.persons)?res.data.persons:[]);
+    }
+    const hit=persons[0];
+    const pid=hit?.id||hit?.person_id||hit?.player_id;
+    if(pid){
+      openDqdDetail('player',String(pid),{name:hit.name||q});
+      return;
+    }
+  }catch{}
+  runDqdSearch(q);
+}
+window.switchLocalGame=switchLocalGame;
+window.openPlayerFromGame=openPlayerFromGame;
 
 // ================================================================
 // SVG Visualizations (Player Radar & Tactical Pitch Board)
@@ -2065,7 +2292,7 @@ function renderMatchCenterStage(silent=false){
     +'<button class="all-link" onclick="openHubTab(\'matches\')">全部赛程 ↗</button></div>'
     +'<div class="mc-ticker" onwheel="onMcTickerWheel(event)">'+tickerHtml+'</div></div></div>';
 
-  el.innerHTML=heroHtml+bottomHtml;
+  MatchView.stage(el,'home:'+(list[mcIndex]?.match_id||''),heroHtml,bottomHtml);
 }
 
 // ================================================================
@@ -2111,12 +2338,14 @@ function renderScheduleStage(){
   let allFb=ClubDays.week().sort((a,b)=>toBeijingPlay(a).full.localeCompare(toBeijingPlay(b).full));
   // Apply league filter if active
   let baseList=schLeagueFilter?allFb.filter(m=>(m.competition_name||'').includes(schLeagueFilter)):allFb;
+  let isFavMatch=m=>hubFavMatches.has(String(m.match_id))||hubFavTeams.has(normDqdTeamId(m.team_A_id))||hubFavTeams.has(normDqdTeamId(m.team_B_id));
+  let favList=baseList.filter(isFavMatch);
   let marqueeList=baseList.filter(m=>ClubDays.mine(m)||isMarqueeMatch(m));
   let liveList=baseList.filter(m=>m.status==='Playing');
   let fixtureList=baseList.filter(m=>m.status!=='Playing'&&m.status!=='Played');
   let doneList=baseList.filter(m=>m.status==='Played');
 
-  let shown=dqdMatchFilter==='clubs'?baseList.filter(ClubDays.mine):dqdMatchFilter==='marquee'?marqueeList:dqdMatchFilter==='live'?liveList:dqdMatchFilter==='fixture'?fixtureList:dqdMatchFilter==='done'?doneList:baseList;
+  let shown=dqdMatchFilter==='clubs'?baseList.filter(ClubDays.mine):dqdMatchFilter==='fav'?favList:dqdMatchFilter==='marquee'?marqueeList:dqdMatchFilter==='live'?liveList:dqdMatchFilter==='fixture'?fixtureList:dqdMatchFilter==='done'?doneList:baseList;
 
   // Determine date range badge (Beijing Time, e.g. 12月14日 - 12月20日)
   let allDates=[...new Set(allFb.map(m=>toBeijingPlay(m).iso).filter(Boolean))].sort();
@@ -2250,6 +2479,7 @@ function renderScheduleStage(){
     +'</div></div>'
     +'<div class="sch-tabs">'
     +'<button class="st'+(dqdMatchFilter==='clubs'?' on':'')+'" onclick="schLeagueFilter=\'\';dqdMatchFilter=\'clubs\';renderScheduleStage()">★ 主队</button>'
+    +'<button class="st'+(dqdMatchFilter==='fav'?' on':'')+'" onclick="dqdMatchFilter=\'fav\';renderScheduleStage()">⭐ 仅看关注 '+favList.length+'</button>'
     +'<button class="st'+(dqdMatchFilter==='marquee'?' on':'')+'" onclick="dqdMatchFilter=\'marquee\';renderScheduleStage()">重点豪门 '+marqueeList.length+'</button>'
     +'<button class="st'+(dqdMatchFilter==='all'?' on':'')+'" onclick="dqdMatchFilter=\'all\';renderScheduleStage()">全部 '+baseList.length+'</button>'
     +'<button class="st'+(dqdMatchFilter==='live'?' on':'')+'" onclick="dqdMatchFilter=\'live\';renderScheduleStage()">进行中 '+liveList.length+'</button>'
@@ -2259,7 +2489,7 @@ function renderScheduleStage(){
     +'</div>'
     +'<div class="sch-list">'+listHtml+'</div></div>';
 
-  el.innerHTML='<div class="sch-left">'+leftSpot+commonHtml+'</div>'+rightHtml;
+  MatchView.stage(el,schSelectedId,'<div class="sch-left">'+leftSpot+commonHtml+'</div>',rightHtml);
 }
 
 // ================================================================
@@ -2433,9 +2663,11 @@ function renderDirStage(){
   let tabsHtml='<div class="dir-tabs-row">'
     +'<button class="dt'+(dqdLeagueTab==='clubs'?' on':'')+'" onclick="switchPaneWithFade(\'.dir-scroll\',()=>loadDqdLeague(dqdLeagueCid,\'clubs\'))">球队墙</button>'
     +'<button class="dt'+(dqdLeagueTab==='standings'?' on':'')+'" onclick="switchPaneWithFade(\'.dir-scroll\',()=>loadDqdLeague(dqdLeagueCid,\'standings\'))">积分榜</button>'
-    +'<button class="dt'+(dqdLeagueTab==='person'?' on':'')+'" onclick="switchPaneWithFade(\'.dir-scroll\',()=>loadDqdLeague(dqdLeagueCid,\'person\'))">射手榜</button>'
-    +'<button class="dt'+(dqdLeagueTab==='team'?' on':'')+'" onclick="switchPaneWithFade(\'.dir-scroll\',()=>loadDqdLeague(dqdLeagueCid,\'team\'))">球队数据</button>'
+    +'<button class="dt'+(dqdLeagueTab==='person'?' on':'')+'" onclick="switchPaneWithFade(\'.dir-scroll\',()=>loadDqdLeague(dqdLeagueCid,\'person\'))">球员榜</button>'
+    +'<button class="dt'+(dqdLeagueTab==='team'?' on':'')+'" onclick="switchPaneWithFade(\'.dir-scroll\',()=>loadDqdLeague(dqdLeagueCid,\'team\'))">球队榜</button>'
     +'<button class="dt'+(dqdLeagueTab==='schedule'?' on':'')+'" onclick="switchPaneWithFade(\'.dir-scroll\',()=>loadDqdLeague(dqdLeagueCid,\'schedule\'))">联赛赛程</button>'
+    +'<button class="dt'+(dqdLeagueTab==='history'?' on':'')+'" onclick="switchPaneWithFade(\'.dir-scroll\',()=>loadDqdLeague(dqdLeagueCid,\'history\'))">历史殿堂</button>'
+    +'<button class="dt'+(dqdLeagueTab==='world'?' on':'')+'" onclick="switchPaneWithFade(\'.dir-scroll\',()=>loadDqdLeague(dqdLeagueCid,\'world\'))">世界榜</button>'
     +'<button class="dt" onclick="runSceneTransition(\'hub:news\',()=>loadDqdNews(\''+(curLg.newsTab||'1')+'\'))">'+esc(curLg.name)+'新闻</button>'
     +scopeSeg+'</div>';
 
@@ -2564,6 +2796,9 @@ function renderDirStage(){
         }).join('')+'</div>';
       }).join('')+'</div>';
     }
+  }else if(['person','team','history','world'].includes(dqdLeagueTab)&&typeof DqdPro!=='undefined'){
+    let activeSid=dqdSeasonId||String((dqdSeasonsCache.get(dqdLeagueCid)||[])[0]?.season_id||'');
+    bodyHtml=DqdPro.renderHallTab(dqdLeagueTab,dqdLeagueCid,activeSid,curLg);
   }else{
     // 射手榜 (person) 或 球队数据 (team) — 确保所有球队行带官方队标且可交互！
     let hdr=dqdLeagueData.headers||[], rows=dqdLeagueData.rows||[];
@@ -2604,7 +2839,7 @@ function renderDirStage(){
   }
 
   let rightHtml='<div class="dir-right">'+rightHead+tabsHtml+'<div class="dir-scroll pane-enter">'+bodyHtml+'</div></div>';
-  el.innerHTML='<div class="dir-left">'+leftSpot+commonHtml+'</div>'+rightHtml;
+  MatchView.stage(el,dqdLeagueCid,'<div class="dir-left">'+leftSpot+commonHtml+'</div>',rightHtml);
 }
 
 // ================================================================
@@ -2625,6 +2860,12 @@ function openCurrentMatchInBetting(){
   let lt=an.league_table;
   if(lt?.team_A?.total)lines.push(hName+' 联赛排名：#'+lt.team_A.total.rank+'（'+lt.team_A.total.points+'分）');
   if(lt?.team_B?.total)lines.push(aName+' 联赛排名：#'+lt.team_B.total.rank+'（'+lt.team_B.total.points+'分）');
+  if(d.pro?.odds?.avg?.now){
+    let n=d.pro.odds.avg.now;
+    lines.push('懂球帝百家均赔：主胜 '+n.homeWin+' / 平 '+n.draw+' / 客胜 '+n.awayWin);
+  }
+  let tipArr=(d.pro?.tips?.data||[]).flatMap(b=>b?.data?.tips||b?.tips||[]).slice(0,4);
+  if(tipArr.length)lines.push('官方赛前情报：'+tipArr.map(t=>(t.title||'')+':'+String(t.content||'').replace(/<[^>]+>/g,'')).join('；'));
   jumpToBettingForMatch(hName,aName,comp,lines.join('\n'));
 }
 
@@ -2695,7 +2936,7 @@ function renderMatchDetailStage(){
 
   let statsList=(ov.statistics?.list||[]).filter(s=>s.type&&s.type!=='开球');
   let evEntries=ov.events?Object.entries(ov.events).filter(([,v])=>(v?.teamAEvents?.length||v?.teamBEvents?.length)):[];
-  let gifList=ov.gifCollection||[];
+  let gifList=MatchView.clips(ov);
 
   let actualLineup=(ln.persons?.team_A?.lineups?.length||ln.persons?.team_B?.lineups?.length)?ln.persons:null;
   let forecastLineup=(ln.forecasts?.team_A?.lineups?.length||ln.forecasts?.team_B?.lineups?.length)?ln.forecasts:null;
@@ -2707,10 +2948,14 @@ function renderMatchDetailStage(){
   if(baseLn.weather)metaItems.push('☁️ '+esc(baseLn.weather)+(baseLn.temperature?(' '+esc(baseLn.temperature)):''));
   if(baseLn.referee&&baseLn.referee!=='暂无信息')metaItems.push('主裁判 '+esc(baseLn.referee));
 
+  let pipOdds=d.pro?.odds?.avg?.now?('均赔 '+d.pro.odds.avg.now.homeWin+'/'+d.pro.odds.avg.now.draw+'/'+d.pro.odds.avg.now.awayWin):'';
+  let pipExpr='DqdPro.launchMiniPip({mid:\''+esc(d.id)+'\',home:\''+qEsc(hName)+'\',away:\''+qEsc(aName)+'\',score:\''+qEsc(bigCenter)+'\',stage:\''+qEsc(statusLbl)+'\',league:\''+qEsc(compName)+'\',hlogo:\''+esc(hLogo)+'\',alogo:\''+esc(aLogo)+'\',odds:\''+qEsc(pipOdds)+'\'})';
   let topBar='<div class="md-topbar">'
     +'<button class="md-back-btn" onclick="goHubBack()">← 返回赛程</button>'
     +'<div class="md-lg-title">'+leagueHeroIconHtml(compName)+'<span>'+esc(compName)+esc(roundStr)+'</span>'+(isLive&&hubLastAutoSync?'<span class="live-sync-pill"><i class="dot ok pulse"></i>实时 '+esc(hubLastAutoSync)+'</span>':'')+'</div>'
     +'<div class="md-top-acts">'
+    +'<button class="btn-ghost" style="width:auto;height:30px;padding:0 10px;font-size:12px" onclick="KymStudio?.openCommentatorModal(\''+qEsc(hName+' '+bigCenter+' '+aName)+'\',\''+qEsc(compName+' '+statusLbl+' · '+hName+' vs '+aName+' '+pipOdds)+'\')" title="AI 毒舌解说员 + 语音播报">🎙️ 毒舌解说</button>'
+    +'<button class="btn-ghost" style="width:auto;height:30px;padding:0 10px;font-size:12px" onclick="'+pipExpr+'" title="弹出置顶迷你悬浮记分牌小窗">🗗 迷你窗</button>'
     +'<button class="btn-bet-mini" style="width:auto;height:30px;padding:0 11px;font-size:12.5px" onclick="openCurrentMatchInBetting()" title="一键将本场懂球帝数据带入「赌你妈」查盘">赌你妈查盘 ↗</button>'
     +'<button class="'+(starred?'on':'')+'" onclick="toggleHubFavCurrentDetail()" title="'+(starred?'取消关注':'收藏关注此比赛')+'">'+(starred?'★':'☆')+'</button>'
     +'<button class="'+(starred?'on':'')+'" onclick="toggleHubFavCurrentDetail()" title="'+(starred?'已开启开赛前 5 分钟提醒':'设置开赛前 5 分钟提醒')+'">🔔</button>'
@@ -2729,12 +2974,17 @@ function renderMatchDetailStage(){
     +'<div class="md-team-txt"><div class="cn'+mtx('tx-d1')+'">'+esc(aName)+'</div><div class="en'+mtx('tx-d2')+'">'+esc(aEn)+'</div></div>'
     +renderWavingFlagHtml(aLogo,aName,'away','md')
     +'</div></div>'
-    +(metaItems.length?'<div class="md-meta-line'+mtx('tx-d4')+'">'+metaItems.join('<span class="sep"></span>')+'</div>':'<div style="height:10px"></div>');
+    +(metaItems.length?'<div class="md-meta-line'+mtx('tx-d4')+'">'+metaItems.join('<span class="sep"></span>')+'</div>':'<div style="height:10px"></div>')
+    +(typeof DqdPro!=='undefined'?DqdPro.renderMatchHeroExtras(d,hName,aName):'');
 
+  let chatCnt=d.pro?.chat?.length||0;
   let tabs='<div class="md-tabs">'
+    +'<button class="'+(dqdDetailSubTab==='ratings'?'on':'')+'" onclick="dqdDetailSubTab=\'ratings\';renderMatchDetailStage()">'+(isLive?'实时评分':'球员评分')+'</button>'
     +'<button class="'+(dqdDetailSubTab==='preview'?'on':'')+'" onclick="switchPaneWithFade(\'#mdBodyPane\',()=>{dqdDetailSubTab=\'preview\';renderMatchDetailStage()})">上场首发</button>'
     +'<button class="'+(dqdDetailSubTab==='formation'?'on':'')+'" onclick="switchPaneWithFade(\'#mdBodyPane\',()=>{dqdDetailSubTab=\'formation\';renderMatchDetailStage()})">本场阵容</button>'
     +'<button class="'+(dqdDetailSubTab==='stats'?'on':'')+'" onclick="switchPaneWithFade(\'#mdBodyPane\',()=>{dqdDetailSubTab=\'stats\';renderMatchDetailStage()})">数据与事件'+(statsList.length?' ('+statsList.length+')':'')+'</button>'
+    +'<button class="'+(dqdDetailSubTab==='textlive'?'on':'')+'" onclick="switchPaneWithFade(\'#mdBodyPane\',()=>{dqdDetailSubTab=\'textlive\';renderMatchDetailStage()})">文字直播'+(chatCnt?' ('+chatCnt+')':'')+'</button>'
+    +'<button class="'+(dqdDetailSubTab==='odds'?'on':'')+'" onclick="switchPaneWithFade(\'#mdBodyPane\',()=>{dqdDetailSubTab=\'odds\';renderMatchDetailStage()})">欧亚指数</button>'
     +'<button class="'+(dqdDetailSubTab==='media'?'on':'')+'" onclick="switchPaneWithFade(\'#mdBodyPane\',()=>{dqdDetailSubTab=\'media\';renderMatchDetailStage()})">动图与战报'+((gifList.length+(d.relatedNews?.length||0))?' ('+(gifList.length+(d.relatedNews?.length||0))+')':'')+'</button>'
     +'</div>';
 
@@ -2767,7 +3017,7 @@ function renderMatchDetailStage(){
   };
 
   let body='';
-  if(dqdDetailSubTab==='preview'){
+  if(dqdDetailSubTab==='ratings'){body=Ratings.roster(d)}else if(dqdDetailSubTab==='preview'){
     let homeSideData=d.lastXI?.home?.data||actualLineup?.team_A||forecastLineup?.team_A||null;
     let awaySideData=d.lastXI?.away?.data||actualLineup?.team_B||forecastLineup?.team_B||null;
     let homeRec=d.lastXI?.home?.rec||null, awayRec=d.lastXI?.away?.rec||null;
@@ -2780,8 +3030,8 @@ function renderMatchDetailStage(){
       +renderXiTableCol('away',aName,awaySideData,awayRec,mdShowAllAway,'mdShowAllAway=!mdShowAllAway;renderMatchDetailStage()')
       +'</div>';
 
-    // Additional Pre-Match Intelligence Below the 3-Column Fold (Standings / Injuries / H2H / Recent)
-    let extra='';
+    // Additional Pre-Match Intelligence Below the 3-Column Fold (Official Tips / Future 3 Matches / Standings / Injuries / H2H / Recent)
+    let extra=typeof DqdPro!=='undefined'?DqdPro.renderMatchPreIntel(d,hName,aName):'';
     let sl=ln.sideline||an.sideline;
     if(sl?.team_A?.length||sl?.team_B?.length){
       const injBox=(arr,lbl)=>'<div class="glass-panel"><div class="sec-head" style="margin-bottom:10px"><span class="bar"></span><h3>🚑 '+esc(lbl)+' 伤停名单 ('+(arr?.length||0)+')</h3></div>'
@@ -2874,6 +3124,7 @@ function renderMatchDetailStage(){
       const fmtVal=(type,v)=>/率/.test(type)&&!String(v).includes('%')?(v+'%'):String(v??0);
       const sortMin=k=>{let p=String(k).split('+');return Number(p[0]||0)*100+Number(p[1]||0)};
       evEntries.sort((a,b)=>sortMin(a[0])-sortMin(b[0]));
+      body+='<div class="glass-panel" data-map="match"></div>';
       let statsCard='<div class="glass-panel"><div class="sec-head" style="margin-bottom:10px"><span class="bar"></span><h3>📊 全场技术统计 ('+statsList.length+' 项)</h3></div>'
         +(statsList.length?statsList.map(s=>{
           let va=Number(s.team_A?.value)||0, vb=Number(s.team_B?.value)||0, pa=Number(s.team_A?.per), pb=Number(s.team_B?.per);
@@ -2899,13 +3150,17 @@ function renderMatchDetailStage(){
       body+='<div class="glass-panel muted" style="text-align:center;padding:34px">该场比赛尚未开赛，赛后技术统计将在开赛后自动更新。<div style="margin-top:12px"><button class="btn" onclick="dqdDetailSubTab=\'preview\';renderMatchDetailStage()">查看两队上场首发与赛前分析</button></div></div>';
     }
     body+='</div>';
+  }else if(dqdDetailSubTab==='textlive'){
+    body+='<div class="md-extra-sec">'+(typeof DqdPro!=='undefined'?DqdPro.renderMatchTextLive(d):'')+'</div>';
+  }else if(dqdDetailSubTab==='odds'){
+    body+='<div class="md-extra-sec">'+(typeof DqdPro!=='undefined'?DqdPro.renderMatchOddsPanel(d.pro?.odds,hName,aName,'openCurrentMatchInBetting()'):'')+'</div>';
   }else{
     body+='<div class="md-extra-sec">';
     if(gifList.length){
-      body+='<div class="sec-head"><span class="bar"></span><h3>🎬 精彩进球与动图集锦 ('+gifList.length+')</h3><span class="muted">点击卡片大图播放动图</span></div><div class="gif-grid">'+gifList.map((g,gi)=>{
-        let img=g.thumb||'';
-        return '<div class="gif-card" onclick="openGifModal('+gi+')">'+(img?'<img src="'+esc(img)+'" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'">':'')+'<div class="gc-t">'+esc(g.title||'')+'</div></div>';
-      }).join('')+'</div>';
+      body+='<div class="sec-head"><span class="bar"></span><h3>🎬 精彩进球与动图集锦 ('+gifList.length+')</h3><span class="muted">点击查看比赛片段</span></div><div class="gif-grid">'+gifList.map(MatchView.cards).join('')+'</div>';
+
+
+
     }
     if(d.relatedNews?.length){
       body+='<div class="sec-head"><span class="bar"></span><h3>📰 赛事相关战报</h3></div><div class="news-list">'+d.relatedNews.slice(0,10).map(n=>'<div class="news-item clickable" onclick="openDqdArticle(\''+esc(n.id)+'\',{title:\''+qEsc(n.title||'')+'\'})"><span>'+esc(n.title||'')+'</span><span class="muted">'+esc(n.time||'')+'</span></div>').join('')+'</div>';
@@ -2914,7 +3169,9 @@ function renderMatchDetailStage(){
     body+='</div>';
   }
 
-  el.innerHTML='<div class="md-inner">'+topBar+hero+tabs+'<div id="mdBodyPane" class="pane-enter">'+body+'</div></div>';
+  MatchView.stage(el,d.id,topBar+hero,tabs+'<div id="mdBodyPane" class="pane-enter">'+body+'</div>',true);
+  Ratings.pitch(el.querySelector('[data-map="match"]'),d);
+  if(dqdDetailSubTab==='ratings'&&typeof Ratings.hydrate==='function')Ratings.hydrate(el,d);
 }
 
 // ================================================================
@@ -2980,6 +3237,12 @@ function pinOrCompareCurrentPlayer(){
 function clearComparedPlayer(){comparedPlayer=null;render()}
 
 function openPlayerCompareModal(a,b){
+  if(typeof DqdPro!=='undefined'&&typeof DqdPro.renderUltimateCompareHtml==='function'){
+    show(DqdPro.renderUltimateCompareHtml(a,b));
+    const h3=document.querySelector('#info > .row > h3');
+    if(h3){h3.textContent='⚔️ 双人球员全景 PK';document.querySelector('#info')?.addEventListener('close',()=>{h3.textContent='提示'},{once:true})}
+    return;
+  }
   let aRedar=a.ability?.redar||[], bRedar=b.ability?.redar||[];
   let aOvr=a.ability?.average?.val||'-', bOvr=b.ability?.average?.val||'-';
   let aWan=getPlayerBaseMarketWan(a.base), bWan=getPlayerBaseMarketWan(b.base);
@@ -3093,8 +3356,9 @@ function renderPlayerProfileStage(){
   let tabsHtml='<div class="pl-tabs-row">'
     +'<button class="pt'+(plSubTab==='overview'?' on':'')+'" onclick="switchPaneWithFade(\'.pl-scroll\',()=>{plSubTab=\'overview\';renderPlayerProfileStage()})">球员概览</button>'
     +'<button class="pt'+(plSubTab==='attrs'?' on':'')+'" onclick="switchPaneWithFade(\'.pl-scroll\',()=>{plSubTab=\'attrs\';renderPlayerProfileStage()})">技术属性</button>'
+    +'<button class="pt'+(plSubTab==='recent'?' on':'')+'" onclick="switchPaneWithFade(\'.pl-scroll\',()=>{plSubTab=\'recent\';renderPlayerProfileStage()})">近期比赛</button>'
     +'<button class="pt'+(plSubTab==='career'?' on':'')+'" onclick="switchPaneWithFade(\'.pl-scroll\',()=>{plSubTab=\'career\';renderPlayerProfileStage()})">生涯统计</button>'
-    +'<button class="pt'+(plSubTab==='honors'?' on':'')+'" onclick="switchPaneWithFade(\'.pl-scroll\',()=>{plSubTab=\'honors\';renderPlayerProfileStage()})">荣誉与转会</button>'
+    +'<button class="pt'+(plSubTab==='honors'?' on':'')+'" onclick="switchPaneWithFade(\'.pl-scroll\',()=>{plSubTab=\'honors\';renderPlayerProfileStage()})">荣誉与履历'+(d.honors?.length?' ('+d.honors.length+')':'')+'</button>'
     +'<div class="pl-tabs-acts">'
     +'<button class="pl-cmp-btn'+(hasOtherCmp||isPinnedSelf?' active':'')+'" onclick="pinOrCompareCurrentPlayer()">'+esc(cmpLabel)+'</button>'
     +(comparedPlayer?'<button class="icon-circle" style="width:28px;height:28px;font-size:12px" onclick="clearComparedPlayer()" title="清空对比">✕</button>':'')
@@ -3158,6 +3422,9 @@ function renderPlayerProfileStage(){
       +'<div class="pl-card"><div class="pl-sec-hdr"><h3>关键属性</h3><button class="more" onclick="switchPaneWithFade(\'.pl-scroll\',()=>{plSubTab=\'attrs\';renderPlayerProfileStage()})">全部属性 ↗</button></div>'+keyAttrsHtml+'</div>'
       +'</div>'
       +starStrip
+      +(typeof DqdPro!=='undefined'?DqdPro.renderMarketValueChart(d)+DqdPro.renderCharacterTraits(d):'')
+      +'<div class="pl-sec-hdr"><h3>近期比赛</h3><button class="more" onclick="switchPaneWithFade(\'.pl-scroll\',()=>{plSubTab=\'recent\';renderPlayerProfileStage()})">查看全部 ↗</button></div>'
+      +MatchView.table(d,3)
       +'<div class="pl-sec-hdr" style="margin-top:2px"><h3>生涯赛季统计<span class="sub-cnt">'+seasonRows.length+' 个赛季</span></h3>'
       +(seasonRows.length>4?'<button class="more" onclick="switchPaneWithFade(\'.pl-scroll\',()=>{plSubTab=\'career\';renderPlayerProfileStage()})">查看全部 ↗</button>':'')
       +'</div>'
@@ -3177,25 +3444,31 @@ function renderPlayerProfileStage(){
         }).join('')+'</div>').join('')+'</div>'
         :'<div class="blank"><h3>暂无详细技术属性</h3></div>')
       +'</div>';
+  }else if(plSubTab==='recent'){
+    bodyHtml='<div class="pane-enter"><div class="pl-sec-hdr"><h3>近期比赛表现</h3></div>'+MatchView.table(d)+'</div>';
   }else if(plSubTab==='career'){
     bodyHtml='<div class="col ws-anim" style="gap:18px">'
       +'<div><div class="pl-sec-hdr"><h3>完整生涯赛季统计<span class="sub-cnt">'+seasonRows.length+' 个赛季</span></h3></div>'+renderSeasonTable(seasonRows)+'</div>'
-      +(d.recentMatches?.length
-        ?'<div><div class="pl-sec-hdr"><h3>近期比赛表现</h3></div><div class="col" style="gap:7px">'+d.recentMatches.slice(0,12).map(m=>'<div class="dqd-match-row" onclick="openDqdDetail(\'match\',\''+esc(m.matchId)+'\',{name:\''+qEsc(m.homeName+' vs '+m.awayName)+'\'})"><div class="muted" style="font-size:11.5px"><div>'+esc(m.competition||'')+'</div><div>'+esc((m.date||'').slice(0,10))+'</div></div><div class="team-inline" style="justify-content:flex-end"><span>'+esc(m.homeName)+'</span><img src="'+esc(m.homeLogo||'')+'" onerror="this.style.display=\'none\'"></div><div style="text-align:center;font-weight:800;color:#fff">'+esc((m.isHome?m.teamScore:m.opponentScore)+' - '+(m.isHome?m.opponentScore:m.teamScore))+'</div><div class="team-inline"><img src="'+esc(m.awayLogo||'')+'" onerror="this.style.display=\'none\'"><span>'+esc(m.awayName)+'</span></div><div style="text-align:right">'+(m.result?'<span class="form-badge '+m.result+'">'+(m.result==='W'?'胜':m.result==='L'?'负':'平')+'</span>':'')+'</div></div>').join('')+'</div></div>'
-        :'')
       +'</div>';
+
+
+
   }else{
     let mates=(d.teammates||[]).filter(g=>g.type!=='coach'&&!/教练/.test(g.title||'')).flatMap(g=>g.data||[]).filter(p=>String(p.person_id)!==String(d.id)).slice(0,12);
-    bodyHtml='<div class="col ws-anim" style="gap:18px">'
-      +(d.honors?.length?'<div><div class="pl-sec-hdr"><h3>🏆 职业生涯荣誉墙<span class="sub-cnt">'+d.honors.length+' 项</span></h3></div><div class="honor-grid">'+d.honors.slice(0,18).map(h=>'<div class="honor-card">'+(h.logo?'<img src="'+esc(h.logo)+'" onerror="this.style.display=\'none\'">':'')+'<div style="min-width:0"><div style="font-weight:700;color:#fff;font-size:13px">'+esc(h.name||'')+'</div><div class="amber" style="font-size:12px;font-weight:700;margin-top:2px">× '+esc(h.times||'1')+' 次</div></div></div>').join('')+'</div></div>':'')
-      +(d.transfers?.length?'<div><div class="pl-sec-hdr"><h3>🔄 转会履历</h3></div><div class="col" style="gap:6px">'+d.transfers.slice(0,12).map(t=>'<div class="transfer-row"><span class="muted">'+esc(t.announced_date||'')+'</span><div class="team-inline" style="justify-content:flex-end"><span>'+esc(t.from_club_name||'—')+'</span>'+(t.from_team_logo?'<img src="'+esc(t.from_team_logo)+'">':'')+'</div><span class="lime" style="font-weight:800">→</span><div class="team-inline">'+(t.to_team_logo?'<img src="'+esc(t.to_team_logo)+'">':'')+'<span>'+esc(t.to_club_name||'—')+'</span></div><div style="text-align:right"><span class="pill gold">'+esc(t.money||t.type||'转会')+'</span></div></div>').join('')+'</div></div>':'')
+    let honorsBlock=typeof DqdPro!=='undefined'?DqdPro.renderPlayerHonorsSection(d):'';
+    let injBlock=typeof DqdPro!=='undefined'?DqdPro.renderInjuryTimeline(d):'';
+    bodyHtml='<div class="col ws-anim" style="gap:20px">'
+      +honorsBlock
+      +injBlock
+      +(d.transfers?.length?'<div><div class="pl-sec-hdr"><h3>🔄 完整转会履历<span class="sub-cnt">'+d.transfers.length+' 笔</span></h3></div><div class="col" style="gap:6px">'+d.transfers.map(t=>'<div class="transfer-row"><span class="muted">'+esc(t.announced_date||'')+'</span><div class="team-inline" style="justify-content:flex-end"><span>'+esc(t.from_club_name||'—')+'</span>'+(t.from_team_logo?'<img src="'+esc(t.from_team_logo)+'">':'')+'</div><span class="lime" style="font-weight:800">→</span><div class="team-inline">'+(t.to_team_logo?'<img src="'+esc(t.to_team_logo)+'">':'')+'<span>'+esc(t.to_club_name||'—')+'</span></div><div style="text-align:right"><span class="pill gold">'+esc(t.money||t.type||'转会')+'</span></div></div>').join('')+'</div></div>':'')
       +(mates.length?'<div><div class="pl-sec-hdr"><h3>👥 俱乐部队友</h3></div><div class="player-grid">'+mates.map(p=>'<div class="player-card" onclick="openDqdDetail(\'player\',\''+esc(p.person_id)+'\',{name:\''+qEsc(p.person_name||'')+'\',img:\''+esc(p.person_logo||'')+'\'})"><img class="avatar" src="'+esc(p.person_logo||'')+'" onerror="this.style.display=\'none\'"><div style="min-width:0"><div class="row" style="gap:6px">'+(p.shirtnumber?'<span class="jersey-num">#'+esc(p.shirtnumber)+'</span>':'')+'<b style="color:#fff">'+esc(p.person_name||'')+'</b></div><div class="muted" style="font-size:11px;margin-top:3px">'+esc(p.type||p.nationality_name||'')+'</div></div></div>').join('')+'</div></div>':'')
-      +(!d.honors?.length&&!d.transfers?.length&&!mates.length?'<div class="blank"><h3>暂无荣誉与转会记录</h3></div>':'')
+      +(!d.honors?.length&&!d.injuries?.length&&!d.transfers?.length&&!mates.length?'<div class="blank"><h3>暂无荣誉与转会记录</h3></div>':'')
       +'</div>';
   }
 
   let rightHtml='<div class="pl-right">'+tabsHtml+'<div class="pl-scroll">'+bodyHtml+'</div></div>';
-  el.innerHTML=leftHtml+rightHtml;
+  MatchView.stage(el,d.id,leftHtml,rightHtml);
+  if(plSubTab==='overview'||plSubTab==='recent')MatchView.hydrate(el,d);
 }
 
 // ================================================================
@@ -3537,7 +3810,7 @@ function renderTeamDetailStage(){
     bodyHtml=nlist.length?'<div class="news-grid">'+nlist.map((n,i)=>renderNewsCardHtml({id:n.id,title:n.title,thumb:n.img,display_time:n.time,comments_total:n.comments},i)).join('')+'</div>':'<div class="blank"><h3>暂无俱乐部资讯</h3></div>';
   }
 
-  el.innerHTML=heroHtml+tabsHtml+'<div class="tm-scroll"><div class="tm-body-in pane-enter">'+bodyHtml+'</div></div>';
+  MatchView.stage(el,d.id,heroHtml,tabsHtml+'<div class="tm-scroll"><div class="tm-body-in pane-enter">'+bodyHtml+'</div></div>');
 }
 
 // ================================================================
@@ -3552,8 +3825,10 @@ function renderDqdWorkspace(){
   let isTeamStage=(appMode==='hub'&&dqdTab==='detail'&&dqdDetailData?.kind==='team');
   let isCr7Stage=(appMode==='hub'&&dqdTab==='cr7');
   let isUtdStage=(appMode==='hub'&&dqdTab==='utd');
+  let isMemeUniStage=(appMode==='hub'&&['spurs','chelsea'].includes(dqdTab));
+  let isGameStage=(appMode==='hub'&&dqdTab==='game');
   let isImmersiveSheet=(appMode==='hub'&&(['news','fav','search'].includes(dqdTab)||(dqdTab==='detail'&&dqdDetailData?.kind==='article')));
-  let hideDock=(appMode==='hub'&&['news','game','fav','search','detail','cr7','utd'].includes(dqdTab));
+  let hideDock=(appMode==='hub'&&['news','game','fav','search','detail','cr7','utd','spurs','chelsea'].includes(dqdTab));
   document.body.classList.toggle('sch-open',isSchStage);
   document.body.classList.toggle('dir-open',isDirStage);
   document.body.classList.toggle('match-open',isMatchStage);
@@ -3561,11 +3836,14 @@ function renderDqdWorkspace(){
   document.body.classList.toggle('team-open',isTeamStage);
   document.body.classList.toggle('cr7-open',isCr7Stage);
   document.body.classList.toggle('utd-open',isUtdStage);
+  document.body.classList.toggle('game-open',isGameStage||isMemeUniStage);
   if(!isCr7Stage&&typeof destroyCr7Effects==='function')destroyCr7Effects();
   if(!isUtdStage&&typeof destroyUtdEffects==='function')destroyUtdEffects();
+  if(!isMemeUniStage&&typeof KymStudio!=='undefined')KymStudio.stopMemeTimers();
+  if(typeof KymStudio!=='undefined')KymStudio.syncAmbientForTab(appMode==='hub'?dqdTab:'');
   document.body.classList.toggle('sheet-immersive',isImmersiveSheet);
   document.body.classList.toggle('dock-hidden',hideDock);
-  document.body.classList.toggle('panel-open',appMode==='hub'&&!isHomeStage&&!isSchStage&&!isDirStage&&!isMatchStage&&!isPlayerStage&&!isTeamStage&&!isCr7Stage&&!isUtdStage&&!isImmersiveSheet);
+  document.body.classList.toggle('panel-open',appMode==='hub'&&!isHomeStage&&!isSchStage&&!isDirStage&&!isMatchStage&&!isPlayerStage&&!isTeamStage&&!isCr7Stage&&!isUtdStage&&!isMemeUniStage&&!isGameStage&&!isImmersiveSheet);
 
   if(appMode==='hub'){
     if(!isTeamStage)document.documentElement.style.removeProperty('--tm-tint');
@@ -3580,9 +3858,23 @@ function renderDqdWorkspace(){
     $('#teamStage').style.display=isTeamStage?'flex':'none';
     if($('#cr7Stage'))$('#cr7Stage').style.display=isCr7Stage?'flex':'none';
     if($('#utdStage'))$('#utdStage').style.display=isUtdStage?'flex':'none';
-    let isSheetStage=(!isHomeStage&&!isSchStage&&!isDirStage&&!isMatchStage&&!isPlayerStage&&!isTeamStage&&!isCr7Stage&&!isUtdStage);
+    if($('#memeUniStage'))$('#memeUniStage').style.display=isMemeUniStage?'block':'none';
+    if($('#gameStage'))$('#gameStage').style.display=isGameStage?'flex':'none';
+    let isSheetStage=(!isHomeStage&&!isSchStage&&!isDirStage&&!isMatchStage&&!isPlayerStage&&!isTeamStage&&!isCr7Stage&&!isUtdStage&&!isMemeUniStage&&!isGameStage);
     $('#hubSheet').style.display=isSheetStage?'flex':'none';
     let sceneKey=getCurrentSceneKey();
+    if(isMemeUniStage){
+      forceHideGameNow();
+      if(typeof KymStudio!=='undefined')KymStudio.renderMemeUniStage(dqdTab);
+      triggerStageEnter($('#memeUniStage'),sceneKey);
+      return;
+    }
+    if(isGameStage){
+      forceHideGameNow();
+      renderLocalGameStage();
+      triggerStageEnter($('#gameStage'),sceneKey);
+      return;
+    }
     if(isHomeStage){
       forceHideGameNow();
       renderMatchCenterStage();
@@ -3737,13 +4029,49 @@ function renderHubMatches(){
 }
 
 // ---------------------------------------------------------------- View: 关注赛事、球队与球星
+function batchRemindFavMatches(){
+  let allFb=(dqdMatchesData?.list||[]).filter(isFootballMatch);
+  let added=0;
+  for(let m of allFb){
+    let aId=normDqdTeamId(m.team_A_id), bId=normDqdTeamId(m.team_B_id);
+    if((hubFavTeams.has(aId)||hubFavTeams.has(bId))&&m.status!=='Played'&&!hubFavMatches.has(String(m.match_id))){
+      hubFavMatches.set(String(m.match_id),m);
+      added++;
+    }
+  }
+  saveHubFavs();
+  renderHubFav();
+  if(typeof showToast==='function')showToast('关注主队提醒同步',added?('已将 '+added+' 场主队未开赛加入 5 分钟开球提醒'):'当前所有主队近期赛程已在提醒列表中','🔔');
+}
+
 function renderHubFav(){
   let mList=[...hubFavMatches.values()], pList=[...hubFavPlayers.values()], tList=[...hubFavTeams.values()];
+  // Auto-aggregate upcoming/live fixtures of favorited clubs from loaded schedule!
+  let allWeek=(typeof ClubDays!=='undefined'?ClubDays.week():(dqdMatchesData?.list||[])).filter(isFootballMatch);
+  let teamFixtures=tList.length?allWeek.filter(m=>hubFavTeams.has(normDqdTeamId(m.team_A_id))||hubFavTeams.has(normDqdTeamId(m.team_B_id))):[];
   if(!mList.length&&!pList.length&&!tList.length){
-    put(targetBody(),'<div class="hub-wrap"><div class="blank"><h3>暂无关注的比赛、球队与球星</h3>在「比赛中心」「俱乐部」或「球员档案」中点击 ☆ 按钮即可加入关注列表。<div style="margin-top:14px"><button class="btn" onclick="openHubTab(\'home\')">去比赛中心看看</button></div></div></div>');
+    put(targetBody(),'<div class="hub-wrap"><div class="blank"><h3>暂无关注的比赛、球队与球星</h3>在「比赛中心」「俱乐部」或「球员档案」中点击 ☆ 按钮即可建立你的专属主队看板。<div class="row" style="justify-content:center;gap:10px;margin-top:16px"><button class="btn" onclick="openHubTab(\'home\')">去比赛中心看看</button><button class="btn-ghost" onclick="KymStudio?.openMultiWall()">📺 打开欧冠多屏监控墙</button></div></div></div>');
     return;
   }
   let html='<div class="hub-wrap ws-anim">';
+  // Top Personal Command Banner
+  html+='<div class="glass-panel" style="padding:14px 18px;display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px">'
+    +'<div><div style="font-size:17px;font-weight:800;color:#fff">⭐ 我的私人看球看板</div>'
+    +'<div class="muted" style="font-size:12px;margin-top:2px">已关注 <b>'+tList.length+'</b> 支球队 · <b>'+pList.length+'</b> 名球星 · <b>'+mList.length+'</b> 场焦点提醒 · 主队近期赛程 <b>'+teamFixtures.length+'</b> 场</div></div>'
+    +'<span class="sp"></span>'
+    +(teamFixtures.length?'<button type="button" class="btn" style="padding:6px 12px;font-size:12px" onclick="batchRemindFavMatches()">🔔 一键同步主队开球提醒</button>':'')
+    +(pList.length>=2?'<button type="button" class="btn-ghost" style="padding:6px 12px;font-size:12px" onclick="KymStudio?.quickCompareFavPlayers()">⚔ 关注球星一键全景 PK</button>':'')
+    +'<button type="button" class="btn-ghost" style="padding:6px 12px;font-size:12px" onclick="KymStudio?.openPersonalProfile()">🏆 我的年度看球档案</button>'
+    +'</div>';
+
+  if(teamFixtures.length){
+    html+='<div class="sec-head"><span class="bar"></span><h3>🔥 我关注球队的近期赛程 ('+teamFixtures.length+')</h3><span class="muted">支持一键开迷你窗置顶盯球</span></div><div class="match-cards">'+teamFixtures.slice(0,12).map(m=>{
+      let ko=getMatchKickoffMs(m), diff=ko-Date.now();
+      let cd=(m.status==='Playing')?'<span class="pill ok">⚡ 正在进行</span>':(m.status!=='Played'&&Number.isFinite(diff)&&diff>0)?('<span class="pill gold">⏱ '+(diff<3600000?(Math.max(1,Math.ceil(diff/60000))+' 分钟后开球'):(Math.ceil(diff/3600000)+' 小时后开球'))+'</span>'):'<span class="pill">已完场</span>';
+      let sc=(m.status==='Playing'||m.status==='Played')?(m.fs_A+' - '+m.fs_B):'VS';
+      return '<div class="col" style="gap:6px">'+renderMatchCardHtml(m,true)+'<div class="row" style="padding:0 4px">'+cd+'<span class="sp"></span><button type="button" class="btn-ghost" style="padding:3px 9px;font-size:11px" onclick="DqdPro.launchMiniPip({mid:\''+esc(m.match_id)+'\',home:\''+qEsc(m.team_A_name)+'\',away:\''+qEsc(m.team_B_name)+'\',score:\''+qEsc(sc)+'\',stage:\''+qEsc(m.status==='Playing'?(m.minute?m.minute+'\'':'进行中'):'未开赛')+'\',league:\''+qEsc(m.competition_name||'')+'\',hlogo:\''+qEsc(m.team_A_logo||'')+'\',alogo:\''+qEsc(m.team_B_logo||'')+'\'})">🗗 迷你窗</button></div></div>';
+    }).join('')+'</div>';
+  }
   if(tList.length){
     html+='<div class="sec-head"><span class="bar"></span><h3>⭐ 我关注的球队 ('+tList.length+')</h3></div><div class="club-grid">'+tList.map(t=>'<div class="club-card" onclick="openDqdDetail(\'team\',\''+esc(t.id)+'\',{name:\''+qEsc(t.name)+'\',img:\''+esc(t.img||'')+'\',sub:\''+qEsc(t.sub||'')+'\'})">'+(t.img?'<img src="'+esc(t.img)+'" onerror="this.style.display=\'none\'">':'')+'<div style="min-width:0"><div style="font-size:15px;font-weight:700;color:#fff">'+esc(t.name)+'</div><div class="muted" style="font-size:11.5px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(t.sub||'')+'</div>'+(t.val?'<div class="pts" style="margin-top:3px">'+esc(t.val)+'</div>':'')+'</div></div>').join('')+'</div>';
   }
@@ -3751,7 +4079,7 @@ function renderHubFav(){
     html+='<div class="sec-head"><span class="bar"></span><h3>⭐ 我关注的球星 ('+pList.length+')</h3></div><div class="player-grid">'+pList.map((p,i)=>'<div class="player-card card-in" style="--i:'+i+'" onclick="openDqdDetail(\'player\',\''+esc(p.id)+'\',{name:\''+qEsc(p.name)+'\',img:\''+esc(p.img||'')+'\',sub:\''+qEsc(p.sub||'')+'\'})"><img class="avatar" style="background:#e2e8f0" src="'+esc(p.img||'')+'" onerror="this.style.display=\'none\'"><div style="min-width:0;flex:1"><div class="row" style="gap:6px;flex-wrap:wrap"><b style="color:#fff;font-size:15px">'+esc(p.name)+'</b>'+(p.ovr?'<span class="pill ok">OVR '+esc(p.ovr)+'</span>':'')+(p.val?'<span class="pill gold">'+esc(p.val)+'</span>':'')+'</div><div class="muted" style="margin-top:4px">'+esc(p.sub||'')+'</div></div></div>').join('')+'</div>';
   }
   if(mList.length){
-    html+='<div class="sec-head"><span class="bar"></span><h3>⭐ 我关注的比赛与开赛提醒 ('+mList.length+')</h3><span class="muted">未开赛比赛将在开球前 5 分钟自动浮窗提醒</span></div><div class="match-cards">'+mList.map(m=>{
+    html+='<div class="sec-head"><span class="bar"></span><h3>🔔 我关注的比赛与开赛提醒 ('+mList.length+')</h3><span class="muted">未开赛比赛将在开球前 5 分钟自动浮窗提醒</span></div><div class="match-cards">'+mList.map(m=>{
       let ko=getMatchKickoffMs(m), diff=ko-Date.now();
       let remTag=(m.status!=='Played'&&m.status!=='Playing'&&Number.isFinite(diff)&&diff>0)
         ?('<div style="margin-top:-6px;padding:0 4px 2px;font-size:11.5px;color:#fcd34d">🔔 '+(diff<3600000?('距开赛 '+Math.max(1,Math.ceil(diff/60000))+' 分钟'):('开球前 5 分钟自动提醒'))+'</div>')
@@ -3768,6 +4096,10 @@ function renderHubNews(){
     let lg=c.cid?HUB_LEAGUES.find(l=>l.cid===c.cid):null;
     return '<button class="btn-ghost '+(dqdNewsTab===c.id?'on':'')+'" onclick="switchPaneWithFade(\'#newsBodyPane\',()=>loadDqdNews(\''+c.id+'\'))">'+(lg?leagueIconHtml(lg,18):'')+esc(c.name)+'</button>';
   }).join('')+'</div>';
+  if(dqdNewsTab==='video'&&typeof DqdPro!=='undefined'){
+    put(targetBody(),'<div class="hub-wrap">'+chanBar+'<div id="newsBodyPane" class="col pane-enter" style="gap:14px">'+DqdPro.renderVideoChannelHtml()+'</div></div>');
+    return;
+  }
   if(!dqdNewsData||dqdNewsData.error){
     put(targetBody(),'<div class="hub-wrap">'+chanBar+'<div class="blank"><h3>'+(dqdNewsData?.error||'新闻加载失败')+'</h3><button class="btn" style="margin-top:10px" onclick="loadDqdNews(dqdNewsTab)">重试</button></div></div>');
     return;
@@ -3923,14 +4255,31 @@ function renderHubDetail(){
   if(d.error){put(targetBody(),'<div class="blank"><h3>加载详情失败</h3>'+esc(d.error)+'<div style="margin-top:12px"><button class="btn-ghost" onclick="goHubBack()">← 返回</button></div></div>');return}
 
   if(d.kind==='article'){
-    let html='<div class="hub-wrap"><div class="article-wrap pane-enter">'
-      +'<div class="row tx-in" style="flex-wrap:wrap">'+(d.category?'<span class="pill ok">'+esc(d.category)+'</span>':'')+'<span class="muted">'+esc(d.author)+' · '+esc(d.time)+'</span><span class="sp"></span><button class="btn-ghost" onclick="goHubBack()">← 返回</button></div>'
+    let html='<div class="kym-read-prog"><i id="kymReadProgBar"></i></div>'
+      +'<div class="hub-wrap"><div class="article-wrap pane-enter">'
+      +'<div class="row tx-in" style="flex-wrap:wrap">'+(d.category?'<span class="pill ok">'+esc(d.category)+'</span>':'')+'<span class="muted">'+esc(d.author)+' · '+esc(d.time)+(d.visits?(' · 👁 '+Number(d.visits).toLocaleString('en-US')+' 阅读'):'')+'</span><span class="sp"></span>'
+      +'<div class="seg" style="padding:2px"><button type="button" onclick="setArtFontSize(14)">小</button><button type="button" onclick="setArtFontSize(16)">中</button><button type="button" onclick="setArtFontSize(18)">大</button></div>'
+      +'<button class="btn-ghost" onclick="goHubBack()">← 返回</button></div>'
       +'<h1 class="article-title tx-in tx-d1">'+esc(d.title)+'</h1>'
-      +'<div class="article-body tx-in tx-d2">'+(d.bodyHtml||'<div class="muted">正文暂不可用</div>')+'</div>';
+      +(d.editorWord?'<div class="dp-editor-note">'+esc(d.editorWord)+'</div>':'')
+      +'<div class="article-body tx-in tx-d2" id="kymArticleBody">'+(d.bodyHtml||'<div class="muted">正文暂不可用</div>')+'</div>'
+      +(typeof DqdPro!=='undefined'?DqdPro.renderArticleCommentsHtml(d.comments):'');
     if(d.relatedNews?.length){
       html+='<div style="margin-top:24px;padding-top:16px;border-top:1px solid var(--line)"><div class="sec-head" style="margin-bottom:12px"><span class="bar"></span><h3>相关推荐</h3></div><div class="news-list">'+d.relatedNews.slice(0,6).map(r=>'<div class="news-item clickable" onclick="openDqdArticle(\''+esc(r.id)+'\',{title:\''+qEsc(r.title||'')+'\'})"><span>'+esc(r.title||'')+'</span><span class="muted">'+esc(r.time||'')+'</span></div>').join('')+'</div></div>';
     }
-    put(targetBody(),html+'</div></div>');return;
+    put(targetBody(),html+'</div></div>');
+    const sc=$(targetBody());
+    if(sc){
+      const updProg=()=>{
+        const bar=$('#kymReadProgBar');
+        if(!bar)return;
+        const max=Math.max(1,sc.scrollHeight-sc.clientHeight);
+        bar.style.width=Math.min(100,Math.max(0,(sc.scrollTop/max)*100)).toFixed(1)+'%';
+      };
+      sc.onscroll=updProg;
+      updProg();
+    }
+    return;
   }
 
   if(d.kind==='team'){
@@ -3982,7 +4331,7 @@ function renderHubDetail(){
       let nlist=d.news||[];
       html+=nlist.length?'<div class="news-grid">'+nlist.map(n=>renderNewsCardHtml({id:n.id,title:n.title,thumb:n.img,display_time:n.time,comments_total:n.comments})).join('')+'</div>':'<div class="blank"><h3>暂无俱乐部资讯</h3></div>';
     }
-    put(targetBody(),html+'</div>');return;
+    MatchView.stage($(targetBody()),d.kind+':'+d.id,html+'</div>','');return;
   }
 
   if(d.kind==='player'){
@@ -4022,7 +4371,7 @@ function renderHubDetail(){
         }).join('')+'</tbody></table></div>';
     }
     if(d.recentMatches?.length){
-      html+='<div class="sec-head"><span class="bar"></span><h3>📊 近期比赛表现</h3></div><div class="col">'+d.recentMatches.slice(0,10).map(m=>'<div class="dqd-match-row" onclick="openDqdDetail(\'match\',\''+esc(m.matchId)+'\',{name:\''+qEsc(m.homeName+' vs '+m.awayName)+'\'})"><div class="muted" style="font-size:11.5px"><div>'+esc(m.competition||'')+'</div><div>'+esc((m.date||'').slice(0,10))+'</div></div><div class="team-inline" style="justify-content:flex-end"><span>'+esc(m.homeName)+'</span><img src="'+esc(m.homeLogo||'')+'" onerror="this.style.display=\'none\'"></div><div style="text-align:center;font-weight:800;color:#fff">'+esc((m.isHome?m.teamScore:m.opponentScore)+' - '+(m.isHome?m.opponentScore:m.teamScore))+'</div><div class="team-inline"><img src="'+esc(m.awayLogo||'')+'" onerror="this.style.display=\'none\'"><span>'+esc(m.awayName)+'</span></div><div style="text-align:right">'+(m.result?'<span class="form-badge '+m.result+'">'+(m.result==='W'?'胜':m.result==='L'?'负':'平')+'</span>':'')+'</div></div>').join('')+'</div>';
+      html+='<div class="sec-head"><h3>近期比赛表现</h3></div>'+MatchView.table(d);
     }
     if(d.honors?.length){
       html+='<div class="sec-head"><span class="bar"></span><h3>🏆 职业生涯荣誉墙 ('+d.honors.length+')</h3></div><div class="honor-grid">'+d.honors.slice(0,16).map(h=>'<div class="honor-card">'+(h.logo?'<img src="'+esc(h.logo)+'" onerror="this.style.display=\'none\'">':'')+'<div style="min-width:0"><div style="font-weight:700;color:#fff;font-size:13px">'+esc(h.name||'')+'</div><div class="amber" style="font-size:12px;font-weight:700;margin-top:2px">× '+esc(h.times||'1')+' 次</div></div></div>').join('')+'</div>';
@@ -4034,7 +4383,7 @@ function renderHubDetail(){
       let mates=d.teammates.filter(g=>g.type!=='coach'&&!/教练/.test(g.title||'')).flatMap(g=>g.data||[]).filter(p=>String(p.person_id)!==String(d.id)).slice(0,12);
       if(mates.length)html+='<div class="sec-head"><span class="bar"></span><h3>👥 俱乐部队友</h3></div><div class="player-grid">'+mates.map(p=>'<div class="player-card" onclick="openDqdDetail(\'player\',\''+esc(p.person_id)+'\',{name:\''+qEsc(p.person_name||'')+'\',img:\''+esc(p.person_logo||'')+'\'})"><img class="avatar" src="'+esc(p.person_logo||'')+'" onerror="this.style.display=\'none\'"><div style="min-width:0"><div class="row" style="gap:6px">'+(p.shirtnumber?'<span class="jersey-num">#'+esc(p.shirtnumber)+'</span>':'')+'<b style="color:#fff">'+esc(p.person_name||'')+'</b></div><div class="muted" style="font-size:11px;margin-top:3px">'+esc(p.type||p.nationality_name||'')+'</div></div></div>').join('')+'</div>';
     }
-    put(targetBody(),html+'</div>');return;
+    MatchView.stage($(targetBody()),d.kind+':'+d.id,html+'</div>','');MatchView.hydrate($(targetBody()),d);return;
   }
 
   // Match Detail (赛前前瞻/上轮真实首发 + 赛后全量数据/事件/走势 + 阵型图 + GIF集锦)
@@ -4049,7 +4398,7 @@ function renderHubDetail(){
 
   let statsList=(ov.statistics?.list||[]).filter(s=>s.type&&s.type!=='开球');
   let evEntries=ov.events?Object.entries(ov.events).filter(([,v])=>(v?.teamAEvents?.length||v?.teamBEvents?.length)):[];
-  let gifList=ov.gifCollection||[];
+  let gifList=MatchView.clips(ov);
 
   // Choose best available lineup for the pitch board (actual -> forecast -> nuxt formation)
   let actualLineup=(ln.persons?.team_A?.lineups?.length||ln.persons?.team_B?.lineups?.length)?ln.persons:null;
@@ -4225,23 +4574,23 @@ function renderHubDetail(){
     }
   }else{
     if(gifList.length){
-      html+='<div class="sec-head"><span class="bar"></span><h3>🎬 精彩进球与动图集锦 ('+gifList.length+')</h3><span class="muted">点击卡片大图播放动图</span></div><div class="gif-grid">'+gifList.map((g,gi)=>{
-        let img=g.thumb||'';
-        return '<div class="gif-card" onclick="openGifModal('+gi+')">'+(img?'<img src="'+esc(img)+'" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'">':'')+'<div class="gc-t">'+esc(g.title||'')+'</div></div>';
-      }).join('')+'</div>';
+      html+='<div class="sec-head"><span class="bar"></span><h3>🎬 精彩进球与动图集锦 ('+gifList.length+')</h3><span class="muted">点击查看比赛片段</span></div><div class="gif-grid">'+gifList.map(MatchView.cards).join('')+'</div>';
+
+
+
     }
     if(d.relatedNews?.length){
       html+='<div class="sec-head"><span class="bar"></span><h3>📰 赛事相关战报</h3></div><div class="news-list">'+d.relatedNews.slice(0,10).map(n=>'<div class="news-item clickable" onclick="openDqdArticle(\''+esc(n.id)+'\',{title:\''+qEsc(n.title||'')+'\'})"><span>'+esc(n.title||'')+'</span><span class="muted">'+esc(n.time||'')+'</span></div>').join('')+'</div>';
     }
     if(!gifList.length&&!d.relatedNews?.length)html+='<div class="glass-panel muted" style="text-align:center;padding:30px">暂无动图集锦与相关战报。</div>';
   }
-  put(targetBody(),html+'</div>');
+  MatchView.stage($(targetBody()),d.kind+':'+d.id,html+'</div>','');
 }
 
 function openGifModal(idx){
-  let g=dqdDetailData?.overview?.gifCollection?.[idx];
+  let g=MatchView.clips(dqdDetailData?.overview)[idx];
   if(!g)return;
-  show('<div style="text-align:center"><b style="display:block;margin-bottom:12px;font-size:15px;line-height:1.5">'+esc(g.title||'')+'</b>'+(g.thumb?'<img src="'+esc(g.thumb)+'" style="max-width:100%;max-height:62vh;border-radius:10px;border:1px solid var(--line)" referrerpolicy="no-referrer">':'')+'</div>');
+  MatchView.play(g);
 }
 
 
@@ -4249,12 +4598,12 @@ function openGifModal(idx){
 // CINEMATIC EDITORIAL MODULE 1: 千球执念 / THE OBSESSION (CR7 · 50000356)
 // ================================================================
 const CR7_CLUB_CRESTS=[
-  {side:'left',file:'sporting.png',label:'SPORTING CP',cn:'葡萄牙体育',teamId:'50001448'},
-  {side:'left',file:'manutd.png',label:'MANCHESTER<br>UNITED',cn:'曼彻斯特联',teamId:'50000515'},
-  {side:'left',file:'realmadrid.png',label:'REAL<br>MADRID',cn:'皇家马德里',teamId:'50001755'},
-  {side:'right',file:'juventus.png',label:'JUVENTUS',cn:'尤文图斯',teamId:'50001040'},
-  {side:'right',file:'alnassr.png',label:'AL NASSR',cn:'利雅得胜利',teamId:'50002899'},
-  {side:'right',file:'portugal.png',label:'PORTUGAL<br>FPF',cn:'葡萄牙国家队',teamId:'50001540'}
+  {side:'left',file:'sporting.webp',label:'SPORTING CP',cn:'葡萄牙体育',teamId:'50001448'},
+  {side:'left',file:'manutd.webp',label:'MANCHESTER<br>UNITED',cn:'曼彻斯特联',teamId:'50000515'},
+  {side:'left',file:'realmadrid.webp',label:'REAL<br>MADRID',cn:'皇家马德里',teamId:'50001755'},
+  {side:'right',file:'juventus.webp',label:'JUVENTUS',cn:'尤文图斯',teamId:'50001040'},
+  {side:'right',file:'alnassr.webp',label:'AL NASSR',cn:'利雅得胜利',teamId:'50002899'},
+  {side:'right',file:'portugal.webp',label:'PORTUGAL<br>FPF',cn:'葡萄牙国家队',teamId:'50001540'}
 ];
 
 let cr7MemeState={
@@ -4323,11 +4672,26 @@ function reshuffleCr7ObsessionField(){
   if(field)field.innerHTML=cr7MemeState.obsessionSvg;
 }
 
+function setArtFontSize(px){
+  const el=$('#kymArticleBody');
+  if(el)el.style.fontSize=px+'px';
+  try{localStorage.kymArtFont=String(px)}catch{}
+}
+
 function editCr7CareerGoals(){
   let cur=computeCr7CareerGoals().goals;
-  let val=window.prompt('校准 C罗 生涯正式比赛总进球数（留空或填 0 恢复懂球帝实时统计）：',String(cur));
-  if(val===null)return;
-  let trimmed=val.trim();
+  show('<div class="col" style="gap:12px;min-width:360px">'
+    +'<div class="row"><h3 style="margin:0;font-size:16px;color:#ddb87b">⚽ 校准 C罗 生涯总进球数</h3><span class="sp"></span><span class="pill gold">当前 '+cur+' / 1000</span></div>'
+    +'<div class="muted" style="font-size:12.5px">输入最新正式比赛总进球数（留空或填 0 将恢复懂球帝实时统计）。</div>'
+    +'<input id="cr7GoalInput" type="number" min="0" max="1500" value="'+cur+'" style="font-size:20px;font-weight:800;font-family:var(--font-num);text-align:center;padding:10px">'
+    +'<div class="row" style="justify-content:flex-end;gap:8px">'
+      +'<button type="button" class="btn-ghost" onclick="applyCr7CareerGoals(0)">恢复实时统计</button>'
+      +'<button type="button" class="btn" onclick="applyCr7CareerGoals(document.querySelector(\'#cr7GoalInput\')?.value)">保存校准</button>'
+    +'</div></div>');
+  setTimeout(()=>{const i=$('#cr7GoalInput');if(i){i.focus();i.select()}},40);
+}
+function applyCr7CareerGoals(val){
+  let trimmed=String(val??'').trim();
   if(!trimmed||trimmed==='0'){
     cr7MemeState.goalOverride=0;
     try{localStorage.removeItem('cr7CareerGoalsOverride')}catch{}
@@ -4337,7 +4701,9 @@ function editCr7CareerGoals(){
     cr7MemeState.goalOverride=n;
     try{localStorage.cr7CareerGoalsOverride=String(n)}catch{}
   }
+  $('#info')?.close();
   renderCr7Stage();
+  if(typeof showToast==='function')showToast('千球计数已更新',cr7MemeState.goalOverride?('当前校准为 '+cr7MemeState.goalOverride+' 球'):'已恢复懂球帝实时数据','⚽');
 }
 
 function computeCr7CareerGoals(){
@@ -4392,9 +4758,10 @@ async function loadCr7MemeData(force=false){
   cr7MemeState.loading=true;
   if(dqdTab==='cr7')renderCr7Stage();
   try{
-    let [pRes,tRes]=await Promise.all([
+    let [pRes,tRes,schRes]=await Promise.all([
       invoke('dqd_detail',{kind:'player',id:'50000356'}).catch(()=>null),
-      invoke('dqd_detail',{kind:'team',id:'50002899'}).catch(()=>null)
+      invoke('dqd_detail',{kind:'team',id:'50002899'}).catch(()=>null),
+      invoke('dqd_ranking_data',{kind:'team_schedule',cid:'50002899'}).catch(()=>null)
     ]);
     if(pRes?.html)cr7MemeState.player=parseDqdHtml('player',pRes.html,{name:'C罗',enName:'Cristiano Ronaldo'});
     if(tRes?.html){
@@ -4404,6 +4771,21 @@ async function loadCr7MemeData(force=false){
       let cr7First=tNews.filter(n=>/C罗|罗纳尔多|千球|总裁|阿伟罗/i.test(n.title||''));
       let rest=tNews.filter(n=>!/C罗|罗纳尔多|千球|总裁|阿伟罗/i.test(n.title||''));
       cr7MemeState.news=[...cr7First,...rest].slice(0,12);
+    }
+    // Always merge dedicated Al-Nassr season schedule so upcoming 3 fixtures are never empty!
+    let apiSched=Array.isArray(schRes?.list)?schRes.list:(Array.isArray(schRes?.data)?schRes.data:[]);
+    if(apiSched.length){
+      if(!cr7MemeState.team)cr7MemeState.team={schedule:[],news:[]};
+      cr7MemeState.team.schedule=apiSched.map(m=>({
+        matchId:String(m.match_id||m.id||''),
+        competition:m.competition_name||m.competition||'',
+        startTime:m.start_play||m.start_time||'',
+        status:m.status||(m.fs_A!==''&&m.fs_A!=null?'Played':'Fixture'),
+        home:m.team_A_name||m.home||'',
+        away:m.team_B_name||m.away||'',
+        team_A_name:m.team_A_name||'',
+        team_B_name:m.team_B_name||''
+      }));
     }
     cr7MemeState.ts=Date.now();
   }catch{}
@@ -4547,6 +4929,7 @@ function renderCr7Stage(){
         +'<button type="button" onclick="openDqdDetail(\'player\',\'50000356\',{name:\'C罗\',enName:\'Cristiano Ronaldo\'})" title="查看 C罗 完整球员档案">档案</button>'
         +'<button type="button" data-cr7-calibrate onclick="editCr7CareerGoals()" title="'+esc(calibration)+'">校准</button>'
         +'<button type="button" onclick="reshuffleCr7ObsessionField()" title="重新生成背景手写执念数字">换数</button>'
+        +'<button type="button" onclick="KymStudio?.openMemePoster(\'cr7\')" title="一键生成高清千球执念海报发群">海报</button>'
         +'<button type="button" onclick="if(window.SevenMotion)SevenMotion.playCr7({force:true})" title="重播阿伟罗入场动画">重播</button>'
         +'<button type="button" onclick="loadCr7MemeData(true)" title="刷新懂球帝实时赛程与新闻">刷新</button>'
       +'</div>'
@@ -4561,7 +4944,7 @@ function renderCr7Stage(){
         +'<div class="cr7-crests cr7-crests-right">'+rightCrests+'</div>'
 
         +'<div class="cr7-hero-portrait" id="cr7PortraitWrap">'
-          +'<img class="cr7-hero-img" id="cr7HeroImg" src="assets/cr7/ronaldo.png" alt="Cristiano Ronaldo">'
+          +'<img class="cr7-hero-img" id="cr7HeroImg" src="assets/cr7/ronaldo.webp" alt="Cristiano Ronaldo">'
         +'</div>'
 
         +'<div class="cr7-counter">'
@@ -4606,12 +4989,12 @@ function renderCr7Stage(){
 // CINEMATIC EDITORIAL MODULE 2: 老特拉福德的诅咒 (Man Utd · 50000515)
 // ================================================================
 const UTD_PAST_MANAGERS=[
-  {rank:'01',side:'left',file:'solskjaer.png',name:'索尔斯克亚',from:'2018.12.19',to:'2021.11.21',days:'1,068',years:'2.92',cups:0},
-  {rank:'02',side:'left',file:'mourinho.png',name:'穆里尼奥',from:'2016.05.27',to:'2018.12.18',days:'935',years:'2.56',cups:3},
-  {rank:'03',side:'left',file:'ten-hag.png',name:'滕哈赫',from:'2022.05.23',to:'2024.10.28',days:'889',years:'2.43',cups:2},
-  {rank:'04',side:'right',file:'van-gaal.png',name:'范加尔',from:'2014.07.16',to:'2016.05.23',days:'677',years:'1.85',cups:1},
-  {rank:'05',side:'right',file:'amorim.png',name:'阿莫林',from:'2024.11.11',to:'2026.01.05',days:'420',years:'1.15',cups:0},
-  {rank:'06',side:'right',file:'carrick.png',name:'卡里克',from:'2026.01.13',to:'2026.11.12',days:'303',years:'0.83',cups:0}
+  {rank:'01',side:'left',file:'solskjaer.webp',name:'索尔斯克亚',from:'2018.12.19',to:'2021.11.21',days:'1,068',years:'2.92',cups:0},
+  {rank:'02',side:'left',file:'mourinho.webp',name:'穆里尼奥',from:'2016.05.27',to:'2018.12.18',days:'935',years:'2.56',cups:3},
+  {rank:'03',side:'left',file:'ten-hag.webp',name:'滕哈赫',from:'2022.05.23',to:'2024.10.28',days:'889',years:'2.43',cups:2},
+  {rank:'04',side:'right',file:'van-gaal.webp',name:'范加尔',from:'2014.07.16',to:'2016.05.23',days:'677',years:'1.85',cups:1},
+  {rank:'05',side:'right',file:'amorim.webp',name:'阿莫林',from:'2024.11.11',to:'2026.01.05',days:'420',years:'1.15',cups:0},
+  {rank:'06',side:'right',file:'carrick.webp',name:'卡里克',from:'2026.01.13',to:'2026.11.12',days:'303',years:'0.83',cups:0}
 ];
 
 let utdMemeState={
@@ -4661,12 +5044,7 @@ function calcUtdTenure(iso){
 function buildUtdFlipDigitsHtml(days,animate){
   let n=Math.max(0,Math.floor(Number(days)||0));
   let s=String(n).padStart(2,'0');
-  if(s.length<=2){
-    return '<span class="utd-cal-num utd-cal-d1'+(animate?' flipping':'')+'">'+s[0]+'</span>'
-      +'<span class="utd-cal-num utd-cal-d2'+(animate?' flipping':'')+'">'+s[1]+'</span>'
-      +'<span class="utd-cal-seam" aria-hidden="true"></span>';
-  }
-  let cls=s.length>=4?'utd-cal-multi d4':'utd-cal-multi d3';
+  let cls='utd-cal-multi d'+s.length;
   return '<div class="'+cls+'">'
     +[...s].map(ch=>'<i class="utd-mflap'+(animate?' flipping':'')+'"><span>'+ch+'</span></i>').join('')
   +'</div>';
@@ -4721,7 +5099,7 @@ async function loadUtdMemeData(force=false){
   try{
     let [teamRes,memRes,detRes]=await Promise.all([
       invoke('dqd_detail',{kind:'team',id:'50000515'}).catch(()=>null),
-      invoke('dqd_team_members',{id:'50000515'}).catch(()=>null),
+      invoke('dqd_team_members_v2',{id:'50000515'}).catch(()=>invoke('dqd_team_members',{id:'50000515'}).catch(()=>null)),
       invoke('dqd_team_detail',{id:'50000515'}).catch(()=>null)
     ]);
     if(teamRes?.html){
@@ -4733,6 +5111,8 @@ async function loadUtdMemeData(force=false){
     let coachGrp=(memRes?.data?.list||[]).find(g=>(g.title||'').includes('教练'));
     let headCoach=coachGrp?.data?.[0];
     if(headCoach?.person_name){
+      utdMemeState.liveCoachName=headCoach.person_name;
+      utdMemeState.liveCoachChanged=!String(headCoach.person_name).includes('波切蒂诺');
       utdMemeState.coachName=headCoach.person_name;
       utdMemeState.coachImg=headCoach.person_logo||'';
       if(headCoach.person_en_name)utdMemeState.coachEn=String(headCoach.person_en_name).toUpperCase();
@@ -4781,12 +5161,14 @@ function renderUtdStage(){
       // Strict Z-order back to front: stadium -> shoulder red mist & centered watermark -> Ferguson shadow -> background rain -> figures -> title/name/calendar -> controls
       +'<div class="utd-bg-layer"></div>'
       +'<div class="utd-shoulder-glow" aria-hidden="true"></div>'
-      +'<img class="utd-watermark" src="assets/utd/manutd-watermark.png" alt="" aria-hidden="true">'
-      +'<img class="utd-ferguson" src="assets/utd/ferguson.png" alt="" aria-hidden="true">'
+      +'<img class="utd-watermark" src="assets/utd/manutd-watermark.webp" alt="" aria-hidden="true">'
+      +'<img class="utd-ferguson" src="assets/utd/ferguson.webp" alt="" aria-hidden="true">'
       +'<div class="utd-rain-layer" id="utdRainHost" aria-hidden="true"></div>'
 
       // Minimal top-right utility toolbar
       +'<div class="utd-util-bar">'
+        +'<button type="button" onclick="KymStudio?.openMemePoster(\'utd\')" title="一键生成高清生存日历海报发群">生成海报</button>'
+        +'<button type="button" onclick="KymStudio?.toggleAmbient()" title="开启/关闭雨夜氛围音与翻页声">雨夜音效</button>'
         +'<button type="button" onclick="openDqdDetail(\'team\',\'50000515\',{name:\'曼联\'})" title="查看曼联俱乐部资料">曼联档案</button>'
         +'<button type="button" onclick="if(window.SevenMotion)SevenMotion.playUtd({force:true})" title="重播红魔下课入场动画">重播动画</button>'
         +'<button type="button" onclick="loadUtdMemeData(true)" title="刷新曼联主帅与新闻数据">刷新</button>'
@@ -4796,11 +5178,11 @@ function renderUtdStage(){
       +'<div class="utd-ed-hdr">'
         +'<div class="utd-eyebrow">OLD&nbsp;&nbsp;TRAFFORD</div>'
         +'<h1 class="utd-ed-title">曼联今天换帅了吗？</h1>'
-        +'<div class="utd-status-line"><i class="utd-status-dot"></i><span>暂时没有</span></div>'
+        +'<div class="utd-status-line'+(st.liveCoachChanged?' sacked':'')+'"><i class="utd-status-dot"></i><span>'+(st.liveCoachChanged?('🚨 突发！已换帅 · 现任 '+esc(st.liveCoachName)):(st.liveCoachName?('暂时没有 · 懂球帝监测在任：'+esc(st.liveCoachName)):'暂时没有'))+'</span></div>'
       +'</div>'
 
       // Center Hero: Pochettino cutout + Coat-Lapel Nameplate
-      +'<img class="utd-hero-portrait" src="assets/utd/pochettino.png" alt="'+esc(st.coachName)+'">'
+      +'<img class="utd-hero-portrait" src="assets/utd/pochettino.webp" alt="'+esc(st.coachName)+'">'
       +'<div class="utd-manager-name">'
         +'<div class="utd-mn-cn">'+esc(st.coachName)+'</div>'
         +'<div class="utd-mn-en">'+esc(st.coachEn)+'</div>'
