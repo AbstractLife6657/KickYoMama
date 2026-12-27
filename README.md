@@ -106,7 +106,7 @@
 
 前往本仓库的 **[Releases](https://github.com/AbstractLife6657/KickYoMama/releases/latest)** 页面下载最新 Windows 安装包：
 
-1. 下载 `踢你妈-KYM-Setup-v0.3.0.exe`（约 **30.7 MB**，单文件独立安装包）
+1. 下载 `KYM-Setup-v0.3.0-x64.exe`（约 **30.7 MB**，单文件独立安装包）
 2. 双击运行中文安装向导，支持免管理员权限安装、桌面快捷方式、开机自启（可选）与完整卸载
 3. 默认仅展示「踢你妈」足球中心；如需「赌你妈 PRO」实盘分析，点击右上角齿轮设置开关即可启用
 
