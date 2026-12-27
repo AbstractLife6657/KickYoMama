@@ -27,11 +27,11 @@ window.KymStudio = (() => {
   ];
 
   const SPURS_FINALS = [
-    { year: '2021', comp: '英格兰联赛杯决赛', opp: '曼城', score: '0 - 1', note: '决赛前 6 天神奇解雇穆里尼奥，梅森救火惜败' },
-    { year: '2019', comp: '欧冠决赛（马德里）', opp: '利物浦', score: '0 - 2', note: '开场 23 秒手球送点，痛失队史首座大耳朵杯' },
-    { year: '2017', comp: '英超亚军', opp: '切尔西', score: '86 分', note: '队史最高积分依然无冠，白鹿巷告别季成绝响' },
-    { year: '2015', comp: '英格兰联赛杯决赛', opp: '切尔西', score: '0 - 2', note: '温布利再饮恨，奖杯柜继续吃灰' },
-    { year: '2008', comp: '英格兰联赛杯决赛', opp: '切尔西', score: '2 - 1', note: '最后一座英格兰本土一线队正式赛事锦标' },
+    { year: '2021', comp: '联赛杯决赛', fullComp: '英格兰联赛杯决赛', opp: '曼城', score: '0 - 1', line: '热刺 0 - 1 曼城', img: 'assets/meme/spurs-2021.jpg', note: '决赛前 6 天神奇解雇穆里尼奥，梅森救火惜败' },
+    { year: '2019', comp: '欧冠决赛', fullComp: '欧冠决赛（马德里）', opp: '利物浦', score: '0 - 2', line: '热刺 0 - 2 利物浦', img: 'assets/meme/spurs-2019.jpg', note: '开场 23 秒手球送点，痛失队史首座大耳朵杯' },
+    { year: '2017', comp: '英超亚军', fullComp: '2016/17 英超联赛', opp: '切尔西', score: '86 分', line: '总积分 <b>86</b> 分', img: 'assets/meme/spurs-2017.jpg', note: '队史最高积分依然无冠，白鹿巷告别季成绝响' },
+    { year: '2015', comp: '联赛杯决赛', fullComp: '英格兰联赛杯决赛', opp: '切尔西', score: '0 - 2', line: '热刺 0 - 2 切尔西', img: 'assets/meme/spurs-2015.jpg', note: '温布利再饮恨，奖杯柜继续吃灰' },
+    { year: '2008', comp: '联赛杯冠军', fullComp: '2008 英格兰联赛杯', opp: '切尔西', score: '2 - 1', line: '热刺 2 - 1 切尔西', img: '', note: '最后一座英格兰本土一线队正式赛事锦标' },
   ];
 
   // ---- Telemetry & Personal Annual Profile ----
@@ -544,8 +544,11 @@ window.KymStudio = (() => {
     }
   }
 
-  // ---- 7. Satirical Meme Universe (热刺奖杯柜 / 切尔西超载大巴) ----
+  // ---- 7. Satirical Meme Universe (热刺奖杯柜 / 切尔西超载大巴 · 电影级重构) ----
   let spursTimer = null, chelseaCache = null;
+  let spursWipes = Number(localStorage.kymSpursWipes || 0) || 0;
+  let chelseaPosFilter = 'ALL', chelseaExtraBuses = 0;
+
   function stopMemeTimers() { clearInterval(spursTimer); spursTimer = null; }
   function openMemePage(kind) {
     if (typeof openHubTab === 'function') openHubTab(kind);
@@ -554,13 +557,83 @@ window.KymStudio = (() => {
     try { localStorage.kymSpursSince = iso; } catch {}
     renderMemeUniStage('spurs');
   }
+  function playGlassSparkle() {
+    try {
+      const ctx = ensureAudio();
+      const now = ctx.currentTime;
+      [1318.5, 1760, 2093].forEach((freq, idx) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(freq, now + idx * 0.06);
+        g.gain.setValueAtTime(0.0001, now + idx * 0.06);
+        g.gain.exponentialRampToValueAtTime(0.045, now + idx * 0.06 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.06 + 0.24);
+        o.connect(g).connect(ctx.destination);
+        o.start(now + idx * 0.06);
+        o.stop(now + idx * 0.06 + 0.26);
+      });
+    } catch {}
+  }
+  function polishSpursGlass() {
+    spursWipes++;
+    try { localStorage.kymSpursWipes = String(spursWipes); } catch {}
+    playGlassSparkle();
+    const sheen = document.getElementById('ksSpursSheen');
+    if (sheen) {
+      sheen.classList.remove('wiping');
+      void sheen.offsetWidth;
+      sheen.classList.add('wiping');
+    }
+    const lines = [
+      '第 ' + spursWipes + ' 次擦拭完毕：玻璃亮得能照镜子，柜子依然空空如也。',
+      '已累计擦玻璃 ' + spursWipes + ' 次：右上角蛛网刚擦掉，精神蛛网又结上了。',
+      '玻璃擦得再亮（第 ' + spursWipes + ' 次），也照不出英超奖杯的影子。',
+      '第 ' + spursWipes + ' 次除尘完成：奖杯还在北伦敦的路上，请耐心等待。'
+    ];
+    const sub = document.getElementById('ksSpursSub');
+    if (sub) sub.textContent = lines[(spursWipes - 1) % lines.length];
+    if (typeof showToast === 'function') showToast('✨ 奖杯柜玻璃已擦亮', '累计擦拭 ' + spursWipes + ' 次 · 里面依然什么也没有', '🧼', { duration: 2400 });
+  }
+  function openSpursArchiveModal() {
+    show('<div class="col" style="gap:10px;min-width:min(640px,88vw)">'
+      + '<div class="row"><h3 style="margin:0">💔 北伦敦遗憾档案 · 完整编年史</h3><span class="sp"></span>'
+      + '<button type="button" class="btn-ghost" onclick="$(\'#info\').close();openDqdDetail(\'team\',\'50000528\',{name:\'托特纳姆热刺\'})">查看热刺完整档案 ↗</button></div>'
+      + SPURS_FINALS.map(f =>
+        '<div class="row" style="padding:11px 14px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);gap:10px">'
+        + '<span class="pill info">' + f.year + '</span><b style="color:#fff">' + esc(f.fullComp) + '</b>'
+        + '<span class="muted">vs ' + esc(f.opp) + '</span><span class="pill warn">' + esc(f.score) + '</span>'
+        + '<span class="sp"></span><span class="muted" style="font-size:12px">' + esc(f.note) + '</span></div>'
+      ).join('') + '</div>');
+  }
+  function buildSpursFlapsHtml(days, animate) {
+    const s = String(Math.max(0, Math.floor(Number(days) || 0)));
+    return [...s].map(ch => '<i class="ks-sp-flap' + (animate ? ' flip' : '') + '"><span>' + ch + '</span></i>').join('');
+  }
+
+  function dispatchChelseaBus() {
+    chelseaExtraBuses = (chelseaExtraBuses + 1) % 3;
+    playClockTick();
+    if (typeof showToast === 'function') {
+      const msg = chelseaExtraBuses === 1 ? '🚌 二号大巴已发车！总核载扩容至 46 人'
+        : chelseaExtraBuses === 2 ? '🚌🚌 三号大巴已就位！斯坦福桥大巴车队总核载 69 人'
+        : '🚌 已召回备用大巴，恢复标准 23 人单车核载';
+      showToast('切尔西大巴调度室', msg, '🚌', { duration: 2400 });
+    }
+    renderMemeUniStage('chelsea');
+  }
+  function setChelseaPosFilter(pos) {
+    chelseaPosFilter = pos || 'ALL';
+    renderMemeUniStage('chelsea');
+  }
+
   async function renderMemeUniStage(kind) {
     stopMemeTimers();
     const el = document.querySelector('#memeUniStage');
     if (!el) return;
     if (kind === 'spurs') {
       track('spursVisits');
-      const since = localStorage.kymSpursSince || '2008-02-24';
+      const since = localStorage.kymSpursSince || '1961-05-01';
+      const isLeague = since === '1961-05-01';
       const calc = () => {
         const ms = Math.max(0, Date.now() - new Date(since + 'T00:00:00+08:00').getTime());
         const d = Math.floor(ms / 86400000);
@@ -570,42 +643,65 @@ window.KymStudio = (() => {
         return { d, hms: h + ':' + m + ':' + s };
       };
       const t0 = calc();
-      el.innerHTML = '<div class="ks-meme-wrap pane-enter">'
-        + '<div class="ks-meme-hero ks-spurs-hero">'
-          + '<div class="row" style="margin-bottom:14px">'
-            + '<span class="pill info">TOTTENHAM HOTSPUR · 奖杯柜监测站</span>'
-            + '<span class="sp"></span>'
-            + '<div class="seg">'
-              + '<button type="button" class="' + (since === '2008-02-24' ? 'on' : '') + '" onclick="KymStudio.setSpursBaseline(\'2008-02-24\')">2008 联赛杯起</button>'
-              + '<button type="button" class="' + (since === '1961-05-01' ? 'on' : '') + '" onclick="KymStudio.setSpursBaseline(\'1961-05-01\')">1961 顶级联赛起</button>'
+      let lastDay = t0.d;
+      const tickets = SPURS_FINALS.slice(0, 4);
+      el.innerHTML = '<div class="ks-cinema ks-sp-page pane-enter">'
+        + '<section class="ks-sp-hero">'
+          + '<div class="ks-sp-bg" aria-hidden="true"></div>'
+          + '<div class="ks-sp-vignette" aria-hidden="true"></div>'
+          + '<div class="ks-sp-sheen" id="ksSpursSheen" aria-hidden="true"></div>'
+          + '<div class="ks-sp-content">'
+            + '<div class="ks-sp-eyebrow"><i class="dot"></i><span>热刺荣誉室</span><em>/</em><b>01</b></div>'
+            + '<h1 class="ks-sp-h1">热刺今天夺冠了吗？</h1>'
+            + '<p class="ks-sp-sub" id="ksSpursSub">玻璃每天都擦，奖杯还在路上。</p>'
+            + '<div class="ks-sp-seg">'
+              + '<button type="button" class="' + (isLeague ? 'on' : '') + '" onclick="KymStudio.setSpursBaseline(\'1961-05-01\')">顶级联赛</button>'
+              + '<button type="button" class="' + (!isLeague ? 'on' : '') + '" onclick="KymStudio.setSpursBaseline(\'2008-02-24\')">联赛杯</button>'
             + '</div>'
-            + '<button type="button" class="btn-ghost" onclick="openDqdDetail(\'team\',\'50000528\',{name:\'托特纳姆热刺\'})">查看热刺档案</button>'
-            + '<button type="button" class="btn" onclick="KymStudio.openMemePoster(\'spurs\')">📸 生成空柜海报</button>'
-          + '</div>'
-          + '<div style="text-align:center">'
-            + '<div style="font-size:12px;letter-spacing:6px;color:#93c5fd">WHITE HART LANE · TROPHY CABINET</div>'
-            + '<h1 style="font-size:44px;font-weight:900;margin:8px 0 6px;color:#fff">热刺今天夺冠了吗？</h1>'
-            + '<div style="color:#fda4af;font-weight:700;font-size:14px">● 玻璃擦得很亮，但依然空空如也</div>'
-            + '<div class="ks-cabinet">'
-              + '<svg viewBox="0 0 120 120" width="64" height="64" style="opacity:.42;margin-bottom:10px"><path d="M12 12 L108 12 L108 108 M12 12 Q46 46 108 12 M12 12 Q60 60 108 60 M12 12 Q36 74 108 108" fill="none" stroke="#bfdbfe" stroke-width="1.5" stroke-dasharray="3,3"/><circle cx="60" cy="60" r="36" fill="none" stroke="#93c5fd" stroke-width="1.2" stroke-dasharray="4,5"/></svg>'
-              + '<div class="ks-flip-clock"><b id="ksSpursDays">' + t0.d.toLocaleString('en-US') + '</b><span>天</span></div>'
-              + '<div id="ksSpursHms" style="margin-top:10px;font-family:var(--font-num);font-size:20px;letter-spacing:3px;color:#bfdbfe">' + t0.hms + '</div>'
-              + '<div class="muted" style="font-size:11.5px;margin-top:6px">基准日期：' + esc(since) + ' · 蛛网与灰尘正常沉积中</div>'
+            + '<div class="ks-sp-rule"></div>'
+            + '<div class="ks-sp-lbl">距上次' + (isLeague ? '顶级联赛' : '联赛杯') + '夺冠</div>'
+            + '<div class="ks-sp-clock-row">'
+              + '<div class="ks-sp-flaps" id="ksSpursFlaps">' + buildSpursFlapsHtml(t0.d, false) + '</div>'
+              + '<span class="ks-sp-unit">天</span>'
+              + '<span class="ks-sp-vsep"></span>'
+              + '<span class="ks-sp-hms" id="ksSpursHms">' + t0.hms + '</span>'
+            + '</div>'
+            + '<div class="ks-sp-acts">'
+              + '<button type="button" class="ks-cta-mint" onclick="KymStudio.openMemePoster(\'spurs\')">📷 生成空柜海报</button>'
+              + '<button type="button" class="ks-cta-ghost" onclick="KymStudio.polishSpursGlass()">✨ 擦擦玻璃</button>'
             + '</div>'
           + '</div>'
-        + '</div>'
-        + '<div class="glass-panel" style="padding:18px 22px"><div class="sec-head" style="margin-top:0"><span class="bar"></span><h3>💔 北伦敦痛失奖杯编年史</h3></div>'
-          + '<div class="col" style="gap:8px">' + SPURS_FINALS.map(f =>
-            '<div class="row" style="padding:10px 14px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07)">'
-            + '<span class="pill info">' + f.year + '</span><b>' + f.comp + '</b><span class="muted">vs ' + f.opp + '</span><span class="pill warn">' + f.score + '</span><span class="sp"></span><span class="muted" style="font-size:12.5px">' + f.note + '</span></div>'
+        + '</section>'
+        + '<section class="ks-sp-archive">'
+          + '<div class="ks-arc-head">'
+            + '<h3>北伦敦遗憾档案</h3>'
+            + '<button type="button" class="ks-arc-all" onclick="KymStudio.openSpursArchiveModal()">查看全部 ↗</button>'
+          + '</div>'
+          + '<div class="ks-sp-tickets">' + tickets.map(f =>
+            '<article class="ks-sp-ticket" onclick="KymStudio.openSpursArchiveModal()" title="' + esc(f.note) + '">'
+              + '<div class="ks-sp-t-stub">'
+                + '<div class="ks-sp-t-yr">' + f.year + '</div>'
+                + '<div class="ks-sp-t-comp">' + esc(f.comp) + '</div>'
+                + '<div class="ks-sp-t-line">' + f.line + '</div>'
+              + '</div>'
+              + '<div class="ks-sp-t-perf"></div>'
+              + '<div class="ks-sp-t-photo">'
+                + '<img src="' + esc(f.img) + '" alt="' + esc(f.year + ' ' + f.comp) + '">'
+                + '<div class="ks-sp-t-tip">' + esc(f.note) + '</div>'
+              + '</div>'
+            + '</article>'
           ).join('') + '</div>'
-        + '</div></div>';
+        + '</section>'
+      + '</div>';
       spursTimer = setInterval(() => {
-        const dEl = document.querySelector('#ksSpursDays'), hEl = document.querySelector('#ksSpursHms');
-        if (!dEl || !hEl) { stopMemeTimers(); return; }
+        const fEl = document.getElementById('ksSpursFlaps'), hEl = document.getElementById('ksSpursHms');
+        if (!fEl || !hEl) { stopMemeTimers(); return; }
         const n = calc();
-        dEl.textContent = n.d.toLocaleString('en-US');
         hEl.textContent = n.hms;
+        if (n.d !== lastDay) {
+          lastDay = n.d;
+          fEl.innerHTML = buildSpursFlapsHtml(n.d, true);
+        }
         playClockTick();
       }, 1000);
       return;
@@ -613,56 +709,109 @@ window.KymStudio = (() => {
 
     if (kind === 'chelsea') {
       track('chelseaVisits');
-      el.innerHTML = '<div class="ks-meme-wrap"><div class="blank"><h3>🚌 正在清点斯坦福桥一线队大巴人数…</h3>拉取懂球帝实时大名单中…</div></div>';
       if (!chelseaCache) {
+        el.innerHTML = '<div class="ks-cinema ks-ch-page"><div class="blank" style="margin:auto"><h3>🚌 正在清点斯坦福桥一线队大巴人数…</h3>拉取懂球帝实时大名单中…</div></div>';
         chelseaCache = await invoke('dqd_team_members_v2', { id: '50000514' }).catch(() => null);
       }
       const list = Array.isArray(chelseaCache?.list) ? chelseaCache.list : (Array.isArray(chelseaCache?.data?.list) ? chelseaCache.data.list : []);
       const players = [];
       for (const grp of list) {
         if (/教练|主帅|职员|工作|管理/.test(grp.title || '')) continue;
-        for (const p of (grp.data || [])) players.push(Object.assign({ grp: grp.title || '' }, p));
+        for (const p of (grp.data || [])) {
+          const g = grp.title || p.type || '';
+          const posKey = /门将/.test(g) ? 'GK' : /后卫/.test(g) ? 'DF' : /中场/.test(g) ? 'MF' : 'FW';
+          const posCn = posKey === 'GK' ? '门将' : posKey === 'DF' ? '后卫' : posKey === 'MF' ? '中场' : '前锋';
+          players.push(Object.assign({ grp: g, posKey, posCn }, p));
+        }
       }
-      const total = players.length || 34;
-      const overloadPct = Math.round((total / 23) * 100);
-      const xis = (total / 11).toFixed(1);
+      const total = players.length;
+      const busCount = 1 + chelseaExtraBuses;
+      const cap = 23 * busCount;
+      const over = Math.max(0, total - cap);
+      const pct = Math.round((total / cap) * 100);
       const byPos = { GK: 0, DF: 0, MF: 0, FW: 0 };
-      players.forEach(p => {
-        const s = (p.grp || p.type || '');
-        if (/门将/.test(s)) byPos.GK++;
-        else if (/后卫/.test(s)) byPos.DF++;
-        else if (/中场/.test(s)) byPos.MF++;
-        else byPos.FW++;
-      });
-      el.innerHTML = '<div class="ks-meme-wrap pane-enter">'
-        + '<div class="ks-meme-hero ks-chelsea-hero">'
-          + '<div class="row" style="margin-bottom:12px"><span class="pill info">STAMFORD BRIDGE · 伯利大巴荷载监测</span><span class="sp"></span>'
-            + '<button type="button" class="btn-ghost" onclick="openDqdDetail(\'team\',\'50000514\',{name:\'切尔西\'})">进入切尔西完整档案</button></div>'
-          + '<div style="text-align:center">'
-            + '<h1 style="font-size:42px;font-weight:900;margin:4px 0 8px;color:#fff">切尔西的大巴今天超载了吗？</h1>'
-            + '<div style="font-size:15px;color:#93c5fd">懂球帝实时一线队清点：<b style="font-size:46px;font-family:var(--font-num);color:#fde047;margin:0 8px">' + total + '</b>名球员 · 可直接凑出 <b style="color:#4ade80">' + xis + ' 套</b> 完整首发！</div>'
-            + '<div style="max-width:680px;margin:16px auto 0">'
-              + '<div class="row" style="font-size:12px"><span>标准 23 人大巴核载</span><span class="sp"></span><b style="color:#fb7185">当前荷载率 ' + overloadPct + '%（' + (total > 26 ? '🚨 严重超载，请加挂二号大巴' : '✅ 勉强塞得下') + '）</b></div>'
-              + '<div class="ks-bus-meter"><div class="ks-bus-fill" style="width:' + Math.min(100, Math.round((total / 42) * 100)) + '%"></div></div>'
-              + '<div class="parlay-kpi-bar" style="margin-top:14px">'
-                + '<div class="pk-card"><small>门将 (GK)</small><b>' + byPos.GK + ' 人</b></div>'
-                + '<div class="pk-card"><small>后卫 (DF)</small><b>' + byPos.DF + ' 人</b></div>'
-                + '<div class="pk-card"><small>中场 (MF)</small><b>' + byPos.MF + ' 人</b></div>'
-                + '<div class="pk-card mint"><small>前锋 (FW)</small><b>' + byPos.FW + ' 人</b></div>'
-              + '</div>'
+      players.forEach(p => { byPos[p.posKey]++; });
+
+      // Build exact segmented LED meter (23 base blue cells + overload red cells)
+      const totalCells = 24;
+      const baseBlueCells = over > 0 ? Math.max(14, Math.round((cap / total) * totalCells)) : Math.min(totalCells, Math.round((total / cap) * totalCells));
+      const redCells = over > 0 ? Math.max(2, totalCells - baseBlueCells) : 0;
+      let ledsHtml = '';
+      for (let i = 0; i < totalCells; i++) {
+        if (i < baseBlueCells) ledsHtml += '<i class="led blue"></i>';
+        else if (i < baseBlueCells + redCells) ledsHtml += '<i class="led red"></i>';
+        else ledsHtml += '<i class="led off"></i>';
+      }
+
+      const subQuote = over > 0
+        ? '车顶也坐满了，别再签了。'
+        : chelseaExtraBuses === 1
+          ? '二号大巴已发车！伯利：那我冬窗再签 12 个 U21 小妖？'
+          : chelseaExtraBuses >= 2
+            ? '斯坦福桥大巴车队（共 ' + busCount + ' 辆）已就位，全员有座。'
+            : '今天奇迹般没有超载，大巴司机松了一口气。';
+
+      const filtered = chelseaPosFilter === 'ALL' ? players : players.filter(p => p.posKey === chelseaPosFilter);
+      const seatIndexMap = new Map(players.map((p, idx) => [p, idx + 1]));
+      const posTabs = [
+        ['ALL', '全部 ' + total],
+        ['GK', '门将 ' + byPos.GK],
+        ['DF', '后卫 ' + byPos.DF],
+        ['MF', '中场 ' + byPos.MF],
+        ['FW', '前锋 ' + byPos.FW]
+      ];
+
+      el.innerHTML = '<div class="ks-cinema ks-ch-page pane-enter">'
+        + '<section class="ks-ch-hero">'
+          + '<div class="ks-ch-bg" aria-hidden="true"></div>'
+          + '<div class="ks-ch-rain" aria-hidden="true"></div>'
+          + '<div class="ks-ch-vignette" aria-hidden="true"></div>'
+          + '<div class="ks-ch-content">'
+            + '<div class="ks-ch-pill">STAMFORD BRIDGE · 大巴调度室</div>'
+            + '<h1 class="ks-ch-h1">切尔西的大巴<br>今天<em>超载</em>了吗？</h1>'
+            + '<div class="ks-ch-stat-row">'
+              + '<span class="ks-ch-num"><b>' + total + '</b><i>/ ' + cap + ' 人</i></span>'
+              + '<span class="ks-ch-vsep"></span>'
+              + (over > 0
+                ? '<span class="ks-ch-alert">▲ 超载 ' + over + ' 人</span>'
+                : '<span class="ks-ch-ok">✔ 空余 ' + (cap - total) + ' 座</span>')
+            + '</div>'
+            + '<div class="ks-ch-meter-row">'
+              + '<div class="ks-ch-leds">' + ledsHtml + '</div>'
+              + '<span class="ks-ch-pct' + (over > 0 ? ' over' : '') + '">' + pct + '%</span>'
+            + '</div>'
+            + '<p class="ks-ch-quote">' + esc(subQuote) + '</p>'
+            + '<div class="ks-ch-acts">'
+              + '<button type="button" class="ks-cta-mint" onclick="KymStudio.dispatchChelseaBus()">🚌 ' + (chelseaExtraBuses === 0 ? '加派一辆大巴' : chelseaExtraBuses === 1 ? '再派第三辆大巴' : '恢复单辆大巴') + '</button>'
+              + '<button type="button" class="ks-cta-ghost" onclick="openDqdDetail(\'team\',\'50000514\',{name:\'切尔西\'})">球队档案 ↗</button>'
             + '</div>'
           + '</div>'
-        + '</div>'
-        + '<div class="glass-panel" style="padding:18px 22px"><div class="sec-head" style="margin-top:0"><span class="bar"></span><h3>🚌 实时大巴乘客名单（点击看球员档案）</h3></div>'
-          + '<div class="player-grid">' + players.slice(0, 48).map(p => {
-            const pnm = p.person_name || p.name || '';
+        + '</section>'
+        + '<section class="ks-ch-tray">'
+          + '<div class="ks-ch-tray-hd">'
+            + '<div class="ks-ch-tray-title"><h3>乘客名单</h3><b>' + total + '</b></div>'
+            + '<div class="ks-ch-filters">' + posTabs.map(([k, lbl]) =>
+              '<button type="button" class="' + (chelseaPosFilter === k ? 'on' : '') + '" onclick="KymStudio.setChelseaPosFilter(\'' + k + '\')">' + lbl + '</button>'
+            ).join('') + '</div>'
+          + '</div>'
+          + '<div class="ks-ch-tickets">' + filtered.map(p => {
+            const seatNo = seatIndexMap.get(p) || 1;
+            const seatStr = String(seatNo).padStart(2, '0');
+            const isRoof = seatNo > cap;
+            const pnm = p.person_name || p.name || '一线队球员';
             const pid = p.person_id || p.id || '';
             const pimg = p.person_logo || p.person_img || p.avatar || '';
             const num = p.shirtnumber || p.shirt_number || '';
-            return '<div class="player-card" onclick="openDqdDetail(\'player\',\'' + esc(pid) + '\',{name:\'' + qEsc(pnm) + '\',img:\'' + esc(pimg) + '\'})">'
-              + '<img class="avatar" src="' + esc(pimg) + '" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'">'
-              + '<div style="min-width:0"><b style="color:#fff">' + esc(pnm || '一线队球员') + '</b><div class="muted" style="font-size:11.5px">' + esc(p.grp || p.type || '') + (num ? ' · #' + esc(num) : '') + '</div></div></div>';
-          }).join('') + '</div></div></div>';
+            return '<article class="ks-ticket' + (isRoof ? ' is-roof' : '') + '" onclick="openDqdDetail(\'player\',\'' + esc(pid) + '\',{name:\'' + qEsc(pnm) + '\',img:\'' + esc(pimg) + '\'})">'
+              + '<div class="ks-tk-main">'
+                + '<div class="ks-tk-ava">' + (pimg ? '<img src="' + esc(pimg) + '" referrerpolicy="no-referrer" alt="" onerror="this.remove()">' : '') + '<span>' + esc(pnm.slice(0, 1)) + '</span></div>'
+                + '<div class="ks-tk-info"><b>' + esc(pnm) + '</b><small>' + esc(p.posCn) + (num ? ' · #' + esc(num) : '') + '</small></div>'
+              + '</div>'
+              + '<div class="ks-tk-stub"><span>' + (isRoof ? '车顶' : '座位') + '</span><b>' + seatStr + '</b></div>'
+            + '</article>';
+          }).join('') + '</div>'
+        + '</section>'
+      + '</div>';
       return;
     }
   }
@@ -828,6 +977,7 @@ window.KymStudio = (() => {
     openMultiWall, closeMultiWall, refreshMultiWall,
     openRatingPoster, openMemePoster, copyLastPoster, saveLastPoster,
     openMemePage, renderMemeUniStage, stopMemeTimers, setSpursBaseline,
+    polishSpursGlass, openSpursArchiveModal, dispatchChelseaBus, setChelseaPosFilter,
     openCommentatorModal, runCommentator, speakCurrent: () => speakText(lastCommText, curPersona), stopSpeak,
     quickCompareFavPlayers, openPersonalProfile, track
   };

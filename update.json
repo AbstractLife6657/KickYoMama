@@ -1,13 +1,13 @@
 {
-    "version":  "0.3.1",
-    "pubDate":  "2026-12-27",
-    "title":  "踢你妈 KYM v0.3.1 · 懂球帝全生态赛后评论区 × 应用内一键自更新 × 放大首发球场",
-    "notes":  "### 🚀 应用内在线推送与静默自更新\n- 打开软件自动静默检测新版本，内置 jsDelivr / 国内镜像多源测速，无需手动去 GitHub 下载\n- 支持软件内实时进度条下载、SHA-256 完整性校验、静默覆盖安装并自动重启（完整保留本地设置与战绩）\n\n### 💬 赛后评论区 1:1 补齐懂球帝 App 实况生态\n- 重构为 1240px 宽屏双栏工作台（左栏立绘/分色星级分布/数据热力图，右栏独立评论流，支持顶栏一键切换球员）\n- 完整支持评论热图/梗图 + 顶层高清灯箱、语音评论原声播放 + 官方转文字、134 枚懂球帝官方表情与表态贴纸合图\n- 新增楼中楼「全部回复」详情页（默认/最新/最热排序 + 引用回复 + 分页），自动屏蔽评论区广告并修复 1 星显示\n\n### ⚽ 细节打磨\n- **曼联换帅生存日历**：升级为三位数机械翻页（`039 → 100+` 无缝翻页零割裂）\n- **本场阵容 / 上场首发**：虚拟球场大幅放大至 590×780 广播级比例，球员姓名完整无截断并附实时评分徽章",
-    "sha256":  "3aab10aad90afa400da195996ab1b982b91b2e41bda7813bd926924b91979af7",
-    "sizeBytes":  32910264,
-    "urls":  [
-                 "https://gh-proxy.com/https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.1/KYM-Setup-v0.3.1-x64.exe",
-                 "https://ghfast.top/https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.1/KYM-Setup-v0.3.1-x64.exe",
-                 "https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.1/KYM-Setup-v0.3.1-x64.exe"
-             ]
+  "version": "0.3.2",
+  "pubDate": "2026-12-27",
+  "title": "踢你妈 KYM v0.3.2 · 电影级重构「切尔西超载大巴」与「热刺空奖杯柜」",
+  "notes": "### 🎬 整活宇宙电影级视觉重构\n- **切尔西的大巴今天超载了吗？**：雨夜斯坦福桥全屏视觉 + 24 格 LED 蓝红超载荷载条 + 互动「加派一辆大巴」调度功能 + 5 列真实车票撕口造型乘客名单（含位置筛选与车顶超载标注）\n- **热刺今天夺冠了吗？**：荣誉室空柜聚光灯全屏视觉 + 顶级联赛（1961）/ 联赛杯（2008）双基准机械翻页日历 + 互动「✨ 擦擦玻璃」流光动画与音效 + 底部 4 张复古花边门票「北伦敦遗憾档案」\n\n### 🛠️ 同步包含近期修复\n- 彻底修复迷你悬浮窗（PiP）Windows 建窗死锁、路径 404、次级窗口权限与实时事件/切场同步\n- 保留懂球帝 1240px 宽屏全生态评论区（热图灯箱、语音原声+转文字、134 枚官方贴纸、楼中楼全部回复）与放大首发球场",
+  "sha256": "9b4c7eecda470049bde8e5b5d90078047dab3999ede0c4a21d00c1225a2addae",
+  "sizeBytes": 33560442,
+  "urls": [
+    "https://gh-proxy.com/https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.2/KYM-Setup-v0.3.2-x64.exe",
+    "https://ghfast.top/https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.2/KYM-Setup-v0.3.2-x64.exe",
+    "https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.2/KYM-Setup-v0.3.2-x64.exe"
+  ]
 }
