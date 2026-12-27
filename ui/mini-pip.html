@@ -6,91 +6,120 @@
 <style>
   *{box-sizing:border-box;margin:0;padding:0;user-select:none}
   html,body{width:100%;height:100%;overflow:hidden;background:#05100d;color:#eef6f4;font-family:"Microsoft YaHei UI",system-ui,sans-serif}
+  body.dim{opacity:.58;transition:opacity .18s ease}
+  body.dim:hover{opacity:.98}
   .pip{
     position:relative;width:100%;height:100%;display:flex;flex-direction:column;justify-content:space-between;
-    padding:7px 11px 8px;cursor:grab;
-    background:radial-gradient(ellipse 90% 100% at 50% 0%,rgba(22,78,59,.58),#05100d 74%);
-    border:1px solid rgba(74,222,128,.36);
+    padding:8px 12px 9px;cursor:grab;
+    background:radial-gradient(ellipse 95% 100% at 50% 0%,rgba(22,78,59,.62),#05100d 76%);
+    border:1px solid rgba(74,222,128,.38);
   }
   .pip:active{cursor:grabbing}
   .top{display:flex;align-items:center;gap:5px;font-size:11px;color:#93b0aa}
   .dot{width:7px;height:7px;border-radius:50%;background:#4ade80;box-shadow:0 0 8px #4ade80;animation:pulse 1.5s infinite;flex:none}
   .dot.done{background:#94a3b8;box-shadow:none;animation:none}
+  .dot.pre{background:#fbbf24;box-shadow:0 0 8px rgba(251,191,36,.75);animation:none}
   @keyframes pulse{50%{opacity:.35;transform:scale(.85)}}
-  .lg{max-width:98px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lg{max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:#cbd5e1}
   .stage{color:#6ee7b7;font-weight:700;white-space:nowrap}
   .sp{flex:1}
   .sw-idx{font-size:10px;color:#6ee7b7;font-variant-numeric:tabular-nums;padding:0 2px}
   .act{
-    width:20px;height:20px;border:0;border-radius:6px;background:rgba(255,255,255,.08);color:#cbd5e1;
-    cursor:pointer;font-size:11px;display:grid;place-items:center;transition:all .15s;flex:none;
+    width:22px;height:22px;border:0;border-radius:6px;background:rgba(255,255,255,.08);color:#cbd5e1;
+    cursor:pointer;font-size:11.5px;display:grid;place-items:center;transition:all .15s;flex:none;
   }
-  .act:hover{background:rgba(244,63,94,.28);color:#fff}
-  .act.ref:hover,.act.sw:hover{background:rgba(74,222,128,.24);color:#fff}
-  .mid{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin-top:1px}
+  .act:hover{background:rgba(244,63,94,.3);color:#fff}
+  .act.ref:hover,.act.sw:hover,.act.go:hover,.act.dim:hover{background:rgba(74,222,128,.24);color:#fff}
+  .act.dim.on{background:rgba(74,222,128,.28);color:#86efac}
+  .mid{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:2px 0}
   .tm{display:flex;align-items:center;gap:6px;min-width:0}
   .tm.a{justify-content:flex-end;text-align:right}
-  .tm img{width:24px;height:24px;object-fit:contain;flex:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}
-  .tm b{font-size:13px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tm img{width:26px;height:26px;object-fit:contain;flex:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.55))}
+  .tm b{font-size:13.5px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .sc{
-    font-size:23px;font-weight:900;letter-spacing:1.5px;color:#4ade80;line-height:1;
-    font-variant-numeric:tabular-nums;text-shadow:0 0 14px rgba(74,222,128,.35);padding:0 4px;
+    font-size:24px;font-weight:900;letter-spacing:1.5px;color:#4ade80;line-height:1;
+    font-variant-numeric:tabular-nums;text-shadow:0 0 14px rgba(74,222,128,.36);padding:0 5px;
+    white-space:nowrap;
   }
   .sc.goal-flash{animation:flash .9s ease 2}
   @keyframes flash{50%{color:#fde047;transform:scale(1.16);text-shadow:0 0 22px #fde047}}
   .ev{
-    font-size:10.5px;color:#e2e8f0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);
-    border-radius:6px;padding:2px 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    font-size:11px;color:#e2e8f0;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.08);
+    border-radius:6px;padding:3px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   }
-  .bot{display:flex;align-items:center;justify-content:space-between;font-size:10px;color:#829d97}
-  .odds{color:#fcd34d;font-weight:600;font-variant-numeric:tabular-nums}
+  .bot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#829d97}
+  .bot span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .odds{color:#fcd34d;font-weight:600;font-variant-numeric:tabular-nums;flex:none}
 </style>
 </head>
 <body>
-<div class="pip" id="pipRoot">
-  <div class="top">
+<div class="pip" id="pipRoot" data-tauri-drag-region>
+  <div class="top" data-tauri-drag-region>
     <i class="dot" id="dot"></i>
     <span class="lg" id="lg">足球直播</span>
     <span class="stage" id="stage">同步中</span>
-    <span class="sp"></span>
-    <button class="act sw" id="prevBtn" title="切换上一场进行中比赛" style="display:none">‹</button>
+    <span class="sp" data-tauri-drag-region></span>
+    <button type="button" class="act sw" id="prevBtn" title="切换上一场进行中比赛" style="display:none">‹</button>
     <span class="sw-idx" id="swIdx" style="display:none"></span>
-    <button class="act sw" id="nextBtn" title="切换下一场进行中比赛" style="display:none">›</button>
-    <button class="act ref" id="refBtn" title="立即刷新比分">↻</button>
-    <button class="act" id="closeBtn" title="关闭迷你窗">✕</button>
+    <button type="button" class="act sw" id="nextBtn" title="切换下一场进行中比赛" style="display:none">›</button>
+    <button type="button" class="act go" id="mainBtn" title="在主窗口打开本场详情">↗</button>
+    <button type="button" class="act dim" id="dimBtn" title="摸鱼半透明模式">◐</button>
+    <button type="button" class="act ref" id="refBtn" title="立即刷新比分">↻</button>
+    <button type="button" class="act" id="closeBtn" title="关闭迷你窗 (Esc)">✕</button>
   </div>
-  <div class="mid">
-    <div class="tm"><img id="hLogo" alt=""><b id="hName">主队</b></div>
-    <div class="sc" id="score">VS</div>
-    <div class="tm a"><b id="aName">客队</b><img id="aLogo" alt=""></div>
+  <div class="mid" data-tauri-drag-region>
+    <div class="tm" data-tauri-drag-region><img id="hLogo" referrerpolicy="no-referrer" alt="" style="display:none"><b id="hName">主队</b></div>
+    <div class="sc" id="score" data-tauri-drag-region>VS</div>
+    <div class="tm a" data-tauri-drag-region><b id="aName">客队</b><img id="aLogo" referrerpolicy="no-referrer" alt="" style="display:none"></div>
   </div>
-  <div class="ev" id="evTicker">📡 等待实时赛场关键事件…</div>
-  <div class="bot">
-    <span id="syncAt">拖动空白处移动 · ‹ › 切换进行中场次</span>
+  <div class="ev" id="evTicker" data-tauri-drag-region>📡 等待实时赛场关键事件…</div>
+  <div class="bot" data-tauri-drag-region>
+    <span id="syncAt">拖动空白处移动 · ↗ 返回主窗口</span>
     <span class="odds" id="oddsTxt"></span>
   </div>
 </div>
 <script>
-let state = { mid:'', home:'主队', away:'客队', score:'VS', stage:'', league:'', hlogo:'', alogo:'', odds:'', evText:'' };
+const state = { mid:'', home:'主队', away:'客队', score:'VS', stage:'', league:'', hlogo:'', alogo:'', odds:'', evText:'' };
 let livePool = [];
 let liveIdx = -1;
 const $ = s => document.querySelector(s);
-const invoke = (c,a) => window.__TAURI__?.core?.invoke?.(c,a);
+const invoke = (c, a) => {
+  const fn = window.__TAURI__?.core?.invoke;
+  return typeof fn === 'function' ? fn(c, a) : Promise.reject(new Error('no tauri'));
+};
 
-function decodeHash(){
+function applyPayload(p){
+  if(!p || typeof p !== 'object') return;
+  const changedMatch = p.mid && String(p.mid) !== String(state.mid);
+  Object.assign(state, p);
+  if(changedMatch && !p.evText) state.evText = '📡 正在同步本场赛况与关键事件…';
+  paint(false);
+}
+
+window.__applyPipUpdate = (p) => {
+  applyPayload(p);
+  pollLive();
+  pollLivePool();
+};
+
+function decodeFallbackHash(){
   try{
+    if(window.__PIP_INIT && typeof window.__PIP_INIT === 'object'){
+      applyPayload(window.__PIP_INIT);
+      return;
+    }
     const raw = location.hash.slice(1);
     if(!raw) return;
-    const bin = atob(raw);
+    const bin = atob(decodeURIComponent(raw));
     const bytes = new Uint8Array(bin.length);
     for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
-    Object.assign(state, JSON.parse(new TextDecoder().decode(bytes)));
+    applyPayload(JSON.parse(new TextDecoder().decode(bytes)));
   }catch{}
 }
 
 function paint(goalPulse=false){
   $('#lg').textContent = state.league || '踢你妈 · 直播';
-  $('#stage').textContent = state.stage || '进行中';
+  $('#stage').textContent = state.stage || '同步中';
   $('#hName').textContent = state.home || '主队';
   $('#aName').textContent = state.away || '客队';
   const scEl = $('#score');
@@ -99,7 +128,10 @@ function paint(goalPulse=false){
   const hl = $('#hLogo'), al = $('#aLogo');
   if(state.hlogo){ hl.src = state.hlogo; hl.style.display=''; } else hl.style.display='none';
   if(state.alogo){ al.src = state.alogo; al.style.display=''; } else al.style.display='none';
-  $('#dot').classList.toggle('done', /完场|结束/.test(state.stage||''));
+  const stg = String(state.stage || '');
+  const dot = $('#dot');
+  dot.classList.toggle('done', /完场|结束|推迟|取消/.test(stg));
+  dot.classList.toggle('pre', /未开赛|Fixture/.test(stg));
   $('#oddsTxt').textContent = state.odds || '';
   $('#evTicker').textContent = state.evText || '📡 实时追踪比分与进球事件中…';
   const showSw = livePool.length > 1;
@@ -109,11 +141,35 @@ function paint(goalPulse=false){
   if(showSw) $('#swIdx').textContent = `${(liveIdx >= 0 ? liveIdx + 1 : 1)}/${livePool.length}`;
 }
 
+$('#hLogo').onerror = function(){ this.style.display='none'; };
+$('#aLogo').onerror = function(){ this.style.display='none'; };
+
+function collectMatches(res){
+  const out = [];
+  const seen = new Set();
+  const push = (m) => {
+    if(!m || typeof m !== 'object') return;
+    const id = String(m.match_id || '');
+    if(!id || seen.has(id) || !(m.team_A_name || m.team_B_name)) return;
+    seen.add(id);
+    out.push(m);
+  };
+  if(Array.isArray(res)){
+    res.forEach(push);
+  }else if(res && typeof res === 'object'){
+    if(Array.isArray(res.list)) res.list.forEach(push);
+    for(const v of Object.values(res)){
+      if(Array.isArray(v)) v.forEach(push);
+      else push(v);
+    }
+  }
+  return out;
+}
+
 async function pollLivePool(){
   try{
     const res = await invoke('dqd_playing_matches');
-    const items = Array.isArray(res) ? res : (res && typeof res === 'object' ? Object.values(res) : []);
-    livePool = items.filter(x => x && x.match_id && (x.team_A_name || x.team_B_name)).slice(0, 24);
+    livePool = collectMatches(res).filter(x => x.status === 'Playing' || x.minute).slice(0, 24);
     const hit = livePool.findIndex(x => String(x.match_id) === String(state.mid));
     if(hit >= 0) liveIdx = hit;
     paint(false);
@@ -124,7 +180,7 @@ function stepLive(delta){
   if(!livePool.length) return;
   liveIdx = (liveIdx + delta + livePool.length) % livePool.length;
   const m = livePool[liveIdx];
-  state = {
+  applyPayload({
     mid: String(m.match_id),
     home: m.team_A_name || '主队',
     away: m.team_B_name || '客队',
@@ -135,71 +191,110 @@ function stepLive(delta){
     alogo: m.team_B_logo || '',
     odds: '',
     evText: '📡 正在拉取该场最新关键事件…'
-  };
-  paint(false);
+  });
   pollLive();
 }
 
-function extractLatestEvent(det){
-  const evs = det?.events || det?.matchSample?.events || det?.situation?.events || [];
-  if(Array.isArray(evs) && evs.length){
-    const last = evs[evs.length - 1];
-    const min = last.minute || last.time || '';
-    const who = last.person || last.player_name || last.name || '';
-    const typ = String(last.type || last.code || last.event_name || '');
-    const ico = /goal|G|PG/i.test(typ) ? '⚽' : /RC|red/i.test(typ) ? '🟥' : /YC|yellow/i.test(typ) ? '🟨' : '📌';
-    return `${ico} ${min ? min + "'" : ''} ${who} ${last.event_name || last.desc || ''}`.trim();
+function extractLatestEvent(ov, ms){
+  const evObj = ov?.events;
+  if(evObj && typeof evObj === 'object'){
+    const flat = [];
+    const buckets = Array.isArray(evObj) ? evObj : Object.values(evObj);
+    for(const b of buckets){
+      if(!b || typeof b !== 'object') continue;
+      const baseMin = b.minute != null ? String(b.minute) : '';
+      for(const [side, arr] of [['A', b.teamAEvents], ['B', b.teamBEvents], ['N', b.neutralEvents]]){
+        if(!Array.isArray(arr)) continue;
+        for(const e of arr){
+          if(!e || typeof e !== 'object') continue;
+          const code = String(e.code || e.type || '');
+          const ex = Number(e.minute_extra) || 0;
+          const minTxt = baseMin ? (ex > 0 && ex < 40 ? `${baseMin}+${ex}'` : `${baseMin}'`) : '';
+          flat.push({ side, code, minTxt, person: e.person || e.player_name || '', reason: e.reason || e.event_name || '', score: e.score || '' });
+        }
+      }
+    }
+    const meaningful = flat.filter(e => /^(G|PG|OG|RC|Y2C|YC|PM|FT|HT)$/.test(e.code) || /goal|red|yellow/i.test(e.code));
+    const pick = meaningful.length ? meaningful[meaningful.length - 1] : flat[flat.length - 1];
+    if(pick){
+      if(pick.code === 'FT') return `🏁 全场结束 ${pick.score || (ms ? `${ms.fs_A}-${ms.fs_B}` : '')}`.trim();
+      if(pick.code === 'HT') return `⏸ 半场休息 ${pick.score || ''}`.trim();
+      const map = { G:'⚽ 进球', PG:'⚽ 点球破门', OG:'⚽ 乌龙球', RC:'🟥 红牌', Y2C:'🟥 两黄变一红', YC:'🟨 黄牌', PM:'❌ 失点', SI:'🔄 换人' };
+      const tag = map[pick.code] || (pick.reason ? '📌 ' + pick.reason : '📌 事件');
+      const teamTag = pick.side === 'A' ? (state.home || '') : pick.side === 'B' ? (state.away || '') : '';
+      return `${tag} · ${pick.minTxt} ${pick.person}${teamTag ? ' (' + teamTag + ')' : ''}`.replace(/\s+/g,' ').trim();
+    }
   }
-  const ms = det?.matchSample;
-  if(ms?.status === 'Played') return `🏁 终场比分 ${ms.fs_A} - ${ms.fs_B}`;
-  if(ms?.status === 'Playing') return `⚡ 进行中 · ${ms.team_A_name} ${ms.fs_A ?? 0}-${ms.fs_B ?? 0} ${ms.team_B_name}`;
+  if(ms?.status === 'Played') return `🏁 全场比分 ${ms.team_A_name || state.home} ${ms.fs_A ?? 0} - ${ms.fs_B ?? 0} ${ms.team_B_name || state.away}`;
+  if(ms?.status === 'Playing') return `⚡ 进行中 · ${ms.team_A_name || state.home} ${ms.fs_A ?? 0} - ${ms.fs_B ?? 0} ${ms.team_B_name || state.away}`;
+  if(ms?.start_play) return `🕒 开球时间 ${String(ms.start_play).slice(5, 16)} · 开赛后自动刷新事件`;
   return '';
 }
 
 async function pollLive(){
-  if(!state.mid || !/^\d+$/.test(String(state.mid))) return;
+  const mid = String(state.mid || '').trim();
+  if(!/^\d+$/.test(mid)) return;
   try{
-    const det = await invoke('dqd_match_detail_json', { id: String(state.mid) });
+    const [det, ov] = await Promise.all([
+      invoke('dqd_match_detail_json', { id: mid }).catch(() => null),
+      invoke('dqd_match_overview', { id: mid }).catch(() => null)
+    ]);
     const ms = det?.matchSample;
-    if(!ms) return;
     const prevScore = state.score;
-    const isLive = ms.status === 'Playing', isDone = ms.status === 'Played';
-    const nextScore = (isLive || isDone) && ms.fs_A !== '' && ms.fs_A != null ? `${ms.fs_A} - ${ms.fs_B}` : (state.score || 'VS');
-    const nextStage = isLive ? (ms.minute ? `${ms.minute}' 进行中` : '进行中') : isDone ? '已完场' : (ms.start_play ? String(ms.start_play).slice(11,16) + ' 未开赛' : '未开赛');
-    const changed = nextScore !== prevScore && prevScore !== 'VS' && /\d/.test(nextScore);
-    state.score = nextScore;
-    state.stage = nextStage;
-    if(ms.team_A_logo) state.hlogo = ms.team_A_logo;
-    if(ms.team_B_logo) state.alogo = ms.team_B_logo;
-    if(ms.competition_name) state.league = ms.competition_name;
-    state.evText = extractLatestEvent(det) || state.evText;
+    let changed = false;
+    if(ms){
+      const isLive = ms.status === 'Playing', isDone = ms.status === 'Played';
+      const nextScore = (isLive || isDone) && ms.fs_A !== '' && ms.fs_A != null ? `${ms.fs_A} - ${ms.fs_B}` : (state.score || 'VS');
+      const nextStage = isLive ? (ms.minute ? `${ms.minute}' 进行中` : '进行中') : isDone ? '已完场' : (ms.start_play ? String(ms.start_play).slice(11,16) + ' 未开赛' : '未开赛');
+      changed = nextScore !== prevScore && prevScore !== 'VS' && /\d/.test(nextScore);
+      state.score = nextScore;
+      state.stage = nextStage;
+      if(ms.team_A_name) state.home = ms.team_A_name;
+      if(ms.team_B_name) state.away = ms.team_B_name;
+      if(ms.team_A_logo) state.hlogo = ms.team_A_logo;
+      if(ms.team_B_logo) state.alogo = ms.team_B_logo;
+      if(ms.competition_name) state.league = ms.competition_name;
+    }
+    const evTxt = extractLatestEvent(ov, ms);
+    if(evTxt) state.evText = evTxt;
     const t = new Date().toLocaleTimeString('zh-CN',{hour12:false});
-    $('#syncAt').textContent = '已同步 ' + t.slice(0,5);
+    $('#syncAt').textContent = '已同步 ' + t.slice(0,5) + (livePool.length > 1 ? ' · ‹ › 切场' : '');
     paint(changed);
   }catch{}
 }
 
-decodeHash();
+decodeFallbackHash();
 paint(false);
-pollLive();
-pollLivePool();
+invoke('get_pip_state').then(s => {
+  if(s && s.home){ applyPayload(s); }
+  pollLive();
+  pollLivePool();
+}).catch(() => { pollLive(); pollLivePool(); });
+
 setInterval(pollLive, 15000);
 setInterval(pollLivePool, 25000);
 
 $('#pipRoot').addEventListener('mousedown', e => {
   if(e.button !== 0 || e.target.closest('button')) return;
-  invoke('pip_start_drag')?.catch(()=>{});
+  invoke('pip_start_drag').catch(()=>{});
 });
-$('#closeBtn').onclick = () => invoke('close_pip_window')?.catch(()=>window.close());
-$('#refBtn').onclick = () => { pollLive(); pollLivePool(); };
+$('#closeBtn').onclick = () => invoke('close_pip_window').catch(()=>window.close());
+$('#refBtn').onclick = () => { $('#syncAt').textContent = '刷新中…'; pollLive(); pollLivePool(); };
 $('#prevBtn').onclick = () => stepLive(-1);
 $('#nextBtn').onclick = () => stepLive(1);
-window.__TAURI__?.event?.listen?.('pip-update', e => {
-  Object.assign(state, e.payload || {});
-  paint(false);
-  pollLive();
-  pollLivePool();
+$('#mainBtn').onclick = () => invoke('focus_main_match', { mid: String(state.mid || ''), title: `${state.home || ''} vs ${state.away || ''}` }).catch(()=>{});
+$('#dimBtn').onclick = () => {
+  const on = document.body.classList.toggle('dim');
+  $('#dimBtn').classList.toggle('on', on);
+};
+window.addEventListener('keydown', e => {
+  if(e.key === 'Escape') invoke('close_pip_window').catch(()=>window.close());
+  else if(e.key === 'ArrowLeft') stepLive(-1);
+  else if(e.key === 'ArrowRight') stepLive(1);
 });
+window.__TAURI__?.event?.listen?.('pip-update', e => {
+  window.__applyPipUpdate(e?.payload || {});
+}).catch(()=>{});
 </script>
 </body>
 </html>

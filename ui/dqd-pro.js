@@ -967,6 +967,17 @@ const DqdPro=(()=>{
     });
   }
 
+  // Listen when user clicks "↗ 回到主窗" inside mini PiP window
+  if(typeof window!=='undefined'&&window.__TAURI__?.event?.listen){
+    window.__TAURI__.event.listen('pip-open-match',ev=>{
+      const d=ev?.payload||{};
+      if(d.mid&&typeof openDqdDetail==='function'){
+        if(typeof setAppMode==='function'&&typeof appMode!=='undefined'&&appMode!=='hub')setAppMode('hub');
+        openDqdDetail('match',String(d.mid),{name:d.title||''});
+      }
+    }).catch(()=>{});
+  }
+
   // ================================================================
   // 9. SPOTLIGHT CTRL+K COMMAND PALETTE (FUZZY COMMANDS + LIVE DQD SEARCH)
   // ================================================================

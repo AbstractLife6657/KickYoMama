@@ -9,5 +9,6 @@ fn main() {
     println!("cargo:rerun-if-changed=ui/effects");
     println!("cargo:rerun-if-changed=ui/fonts");
     println!("cargo:rerun-if-changed=icons/icon.ico");
+    println!("cargo:rerun-if-changed=capabilities");
     tauri_build::build()
 }

@@ -2969,34 +2969,76 @@ fn apply_saved_win_state(w: &tauri::Window) {
     let _ = w.maximize();
 }
 
+static PIP_STATE: OnceLock<Mutex<Value>> = OnceLock::new();
+
+fn pip_state_slot() -> &'static Mutex<Value> {
+    PIP_STATE.get_or_init(|| Mutex::new(json!({})))
+}
+
 #[tauri::command]
-fn open_pip_window(app: tauri::AppHandle, payload: Value) -> Result<(), String> {
+fn get_pip_state() -> Value {
+    pip_state_slot()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_else(|_| json!({}))
+}
+
+#[tauri::command]
+async fn open_pip_window(app: tauri::AppHandle, payload: Value) -> Result<(), String> {
+    if let Ok(mut g) = pip_state_slot().lock() {
+        *g = payload.clone();
+    }
+    let payload_json = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_string());
+
     if let Some(w) = app.get_webview_window("mini_pip") {
         let _ = w.emit("pip-update", payload);
+        let _ = w.eval(&format!(
+            "window.__applyPipUpdate && window.__applyPipUpdate({});",
+            payload_json
+        ));
+        let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_always_on_top(true);
         return Ok(());
     }
-    let b64 = STANDARD.encode(payload.to_string().as_bytes());
-    let url = format!("mini-pip.html#{}", b64);
-    let win = WebviewWindowBuilder::new(&app, "mini_pip", WebviewUrl::App(url.into()))
+
+    let pip_w: f64 = 396.0;
+    let pip_h: f64 = 142.0;
+    let mut builder = WebviewWindowBuilder::new(&app, "mini_pip", WebviewUrl::App("mini-pip.html".into()))
         .title("踢你妈 · 迷你实时记分牌")
-        .inner_size(374.0, 124.0)
+        .inner_size(pip_w, pip_h)
         .decorations(false)
         .always_on_top(true)
         .resizable(false)
         .skip_taskbar(false)
         .focused(false)
+        .initialization_script(&format!("window.__PIP_INIT = {};", payload_json));
+
+    if let Ok(Some(mon)) = app.primary_monitor() {
+        let scale = mon.scale_factor();
+        let size = mon.size();
+        let pos = mon.position();
+        let lx = (pos.x as f64 / scale) + (size.width as f64 / scale) - pip_w - 24.0;
+        let ly = (pos.y as f64 / scale) + (size.height as f64 / scale) - pip_h - 72.0;
+        if lx >= 0.0 && ly >= 0.0 {
+            builder = builder.position(lx, ly);
+        }
+    }
+
+    let win = builder
         .build()
         .map_err(|e| format!("无法打开迷你悬浮窗: {e}"))?;
     let _ = win.set_always_on_top(true);
+    let _ = win.show();
     Ok(())
 }
 
 #[tauri::command]
 fn close_pip_window(app: tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("mini_pip") {
-        let _ = w.close();
+        if w.close().is_err() {
+            let _ = w.destroy();
+        }
     }
 }
 
@@ -3004,6 +3046,22 @@ fn close_pip_window(app: tauri::AppHandle) {
 fn pip_start_drag(app: tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("mini_pip") {
         let _ = w.start_dragging();
+    }
+}
+
+#[tauri::command]
+fn focus_main_match(app: tauri::AppHandle, mid: String, title: Option<String>) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        let clean = mid.trim();
+        if !clean.is_empty() && clean.bytes().all(|b| b.is_ascii_digit()) {
+            let _ = w.emit(
+                "pip-open-match",
+                json!({ "mid": clean, "title": title.unwrap_or_default() }),
+            );
+        }
     }
 }
 
@@ -3567,9 +3625,11 @@ fn main() {
             check_app_update,
             download_app_update,
             install_app_update,
+            get_pip_state,
             open_pip_window,
             close_pip_window,
             pip_start_drag,
+            focus_main_match,
             win_minimize,
             win_toggle_maximize,
             win_is_maximized,
