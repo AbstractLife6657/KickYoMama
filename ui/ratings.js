@@ -29,13 +29,160 @@ const Ratings=(()=>{
 
   // Persistent state
   let side='A', current='', sortMode='score', showDist=false, sortOpen=false;
-  let players=[];
+  let players=[], visibleOrder=[];
+  let modalState={ idx:-1, leftTab:'stats', cmtTab:'hot', mediaFilter:'all', cmtSort:'down', replyView:null, comments:null, loadingMore:false };
 
   // Global in-memory caches (persist across tab/match switches)
   const cutoutCache=new Map();   // imgUrl -> transparent PNG dataUri (or '' if unsuitable)
   const cutoutPending=new Map(); // imgUrl -> Promise
-  const commentCache=new Map();  // scoreId -> { ts, total, top_likes, top_comment, hot, latest }
+  const commentCache=new Map();  // scoreId -> { ts, total, top_likes, top_comment, top_thumb, hot, latest, next_cursor }
   const commentPending=new Map();
+  const replyCache=new Map();    // cid:sort -> { ts, parent, total, sort, sort_options, replies, next_cursor }
+
+  // Official Dongqiudi Emoji Sprite Map (assets/dqd-emoji/sheet.png + map.json)
+  let emojiAtlas=null, emojiAtlasPromise=null;
+  function loadEmojiAtlas(){
+    if(emojiAtlas)return Promise.resolve(emojiAtlas);
+    if(emojiAtlasPromise)return emojiAtlasPromise;
+    emojiAtlasPromise=fetch('assets/dqd-emoji/map.json')
+      .then(r=>r.ok?r.json():null)
+      .then(d=>{if(d&&d.map){emojiAtlas=d}return emojiAtlas})
+      .catch(()=>null);
+    return emojiAtlasPromise;
+  }
+  if(typeof fetch==='function')loadEmojiAtlas();
+
+  function emojiSpriteHtml(key,cls='rt-em'){
+    const raw=String(key||'');
+    if(!emojiAtlas||!emojiAtlas.map)return esc(raw);
+    let idx=emojiAtlas.map[raw];
+    if(idx==null&&!raw.startsWith('['))idx=emojiAtlas.map['['+raw+']'];
+    if(idx==null)return esc(raw);
+    const cols=emojiAtlas.cols||16, rowsCnt=emojiAtlas.rows||9;
+    const col=idx%cols, row=Math.floor(idx/cols);
+    const px=cols>1?(col*100/(cols-1)).toFixed(4):'0';
+    const py=rowsCnt>1?(row*100/(rowsCnt-1)).toFixed(4):'0';
+    const label=raw.replace(/^\[|\]$/g,'');
+    return '<i class="'+cls+'" role="img" aria-label="'+esc(label)+'" title="'+esc(label)+'" style="background-size:'+(cols*100)+'% '+(rowsCnt*100)+'%;background-position:'+px+'% '+py+'%"></i>';
+  }
+
+  function renderRichText(text){
+    const s=String(text||'');
+    if(!s)return '';
+    const escaped=esc(s);
+    if(!emojiAtlas||!emojiAtlas.map)return escaped;
+    return escaped.replace(/\[[^\[\]\s]{1,12}\]/g,tok=>emojiAtlas.map[tok]!=null?emojiSpriteHtml(tok,'rt-em'):tok);
+  }
+
+  // Voice Comment Audio Player (single active player, cleans up on modal close)
+  let activeAudio=null, activeAudioBtnId='', activeAudioTimer=null;
+  function stopAudio(){
+    if(activeAudioTimer){clearInterval(activeAudioTimer);activeAudioTimer=null}
+    if(activeAudio){
+      try{activeAudio.pause();activeAudio.src=''}catch{}
+      activeAudio=null;
+    }
+    if(activeAudioBtnId){
+      const old=document.querySelector('[data-aud-btn="'+activeAudioBtnId+'"]');
+      if(old){
+        old.classList.remove('playing','loading');
+        const t=old.querySelector('.rt-aud-dur');
+        if(t&&old.dataset.dur)t.textContent=old.dataset.dur+'"';
+      }
+      activeAudioBtnId='';
+    }
+  }
+  function toggleAudio(btnId,url,dur,ev){
+    if(ev)ev.stopPropagation();
+    const same=activeAudioBtnId===btnId&&activeAudio;
+    stopAudio();
+    if(same)return;
+    const btn=document.querySelector('[data-aud-btn="'+btnId+'"]');
+    if(!btn||!url)return;
+    btn.classList.add('loading');
+    const a=new Audio();
+    a.crossOrigin='anonymous';
+    a.preload='auto';
+    a.src=url;
+    activeAudio=a;
+    activeAudioBtnId=btnId;
+    const durEl=btn.querySelector('.rt-aud-dur');
+    const totalDur=Math.max(1,Number(dur)||0);
+    a.onplaying=()=>{
+      if(activeAudio!==a)return;
+      btn.classList.remove('loading');
+      btn.classList.add('playing');
+      activeAudioTimer=setInterval(()=>{
+        if(!activeAudio||activeAudio!==a)return;
+        const left=Math.max(0,Math.ceil((a.duration||totalDur)-a.currentTime));
+        if(durEl)durEl.textContent=left+'"';
+      },200);
+    };
+    a.onended=()=>stopAudio();
+    a.onerror=()=>{
+      stopAudio();
+      if(btn.isConnected){
+        btn.classList.add('err');
+        const t=btn.querySelector('.rt-aud-dur');
+        if(t)t.textContent='播放失败';
+        setTimeout(()=>{if(btn.isConnected){btn.classList.remove('err');if(t)t.textContent=totalDur+'"'}},1800);
+      }
+    };
+    a.play().catch(()=>a.onerror());
+  }
+  function toggleTranscript(boxId,ev){
+    if(ev)ev.stopPropagation();
+    const el=document.getElementById(boxId);
+    if(!el)return;
+    el.hidden=!el.hidden;
+  }
+
+  // Top-Layer HD Image Lightbox (stacks cleanly ABOVE <dialog id="info">!)
+  let rtImgScale=1;
+  function openImage(url,caption,ev){
+    if(ev)ev.stopPropagation();
+    if(!url)return;
+    let dlg=document.getElementById('rtImgLightbox');
+    if(!dlg){
+      dlg=document.createElement('dialog');
+      dlg.id='rtImgLightbox';
+      dlg.className='rt-img-lb';
+      dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
+      document.body.appendChild(dlg);
+    }
+    rtImgScale=1;
+    dlg.innerHTML='<div class="rt-lb-bar">'
+      +'<span class="rt-lb-cap">'+esc(caption||'评论原图 · 滚轮缩放 · Esc 关闭')+'</span>'
+      +'<div class="rt-lb-acts">'
+        +'<button type="button" class="btn-ghost" onclick="Ratings.zoomImg(0.25)">＋</button>'
+        +'<button type="button" class="btn-ghost" onclick="Ratings.zoomImg(-0.25)">－</button>'
+        +'<button type="button" class="btn-ghost" onclick="document.getElementById(\'rtImgLightbox\')?.close()">✕ 关闭</button>'
+      +'</div></div>'
+      +'<div class="rt-lb-stage" onclick="if(event.target===this)document.getElementById(\'rtImgLightbox\')?.close()">'
+        +'<img id="rtLbPic" referrerpolicy="no-referrer" src="'+esc(url)+'" alt="" style="transform:scale(1)">'
+      +'</div>';
+    dlg.onwheel=e=>{e.preventDefault();zoomImg(e.deltaY<0?0.18:-0.18)};
+    if(!dlg.open)dlg.showModal();
+  }
+  function zoomImg(delta){
+    rtImgScale=Math.max(0.5,Math.min(3.5,+(rtImgScale+delta).toFixed(2)));
+    const im=document.getElementById('rtLbPic');
+    if(im)im.style.transform='scale('+rtImgScale+')';
+  }
+
+  function fmtSmartTime(str){
+    const s=String(str||'').trim();
+    if(!s)return '';
+    const d=new Date(s.replace(' ','T')+'+08:00');
+    if(!isNaN(d.getTime())){
+      const now=new Date();
+      const sameDay=d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()&&d.getDate()===now.getDate();
+      const hh=String(d.getHours()).padStart(2,'0'), mm=String(d.getMinutes()).padStart(2,'0');
+      if(sameDay)return '今天 '+hh+':'+mm;
+      return String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+' '+hh+':'+mm;
+    }
+    return s.slice(5,16);
+  }
 
   function read(p,ov,mid){
     const pid=String(p.person_id??p.player_id??''), s={...p,...p.stats,...p.statistics};
@@ -331,6 +478,7 @@ const Ratings=(()=>{
     });
 
     const mvpKey=findMvpKey(indexed.map(x=>x.p),d);
+    visibleOrder=indexed.map(x=>x.i);
 
     // Optional collapsible technical rating distribution
     const rated=indexed.map(({p})=>num(p.rate??p.rating)).filter(v=>v>0&&v<=10);
@@ -418,7 +566,7 @@ const Ratings=(()=>{
         // Bottom Hot Comment Strip
         +'<div class="rt-hotbar'+(hotText?'':' is-empty')+'" data-score-id="'+esc(p.scoreId||'')+'">'
           +(hotText
-            ?'<span class="rt-hot-tag">热评</span><span class="rt-hot-txt" data-hot-txt="'+esc(p.scoreId||'')+'">'+esc(hotText)+'</span>'
+            ?'<span class="rt-hot-tag">热评</span>'+(cHit?.top_thumb?'<img class="rt-hot-thumb" referrerpolicy="no-referrer" src="'+esc(cHit.top_thumb)+'" alt="" onerror="this.remove()">':'')+'<span class="rt-hot-txt" data-hot-txt="'+esc(p.scoreId||'')+'">'+renderRichText(hotText)+'</span>'
             :'<span class="rt-hot-tag muted">球评</span><span class="rt-hot-txt muted" data-hot-txt="'+esc(p.scoreId||'')+'">点击查看本场技术数据、热力图与全部球迷评论</span>')
           +'<button type="button" class="rt-like-btn" onclick="Ratings.poster('+i+',event)" title="一键生成高清战犯/MVP海报发群">📸</button>'
           +'<button type="button" class="rt-like-btn'+(liked?' on':'')+'" data-like-btn="'+i+'" onclick="Ratings.toggleLike('+i+',event)" title="'+(liked?'取消点赞':'点赞热评')+'">'
@@ -525,24 +673,56 @@ const Ratings=(()=>{
     return job;
   }
 
-  async function fetchFanComments(scoreId){
+  async function fetchFanComments(scoreId,opts){
     const sid=String(scoreId||'').trim();
     if(!/^\d+$/.test(sid))return null;
-    const hit=commentCache.get(sid);
-    if(hit&&Date.now()-hit.ts<90000)return hit;
-    if(commentPending.has(sid))return commentPending.get(sid);
+    const isPage=!!(opts&&opts.next);
+    const sortKey=(opts&&opts.sort)||'';
+    const cacheKey=sortKey?(sid+':'+sortKey):sid;
+    if(!isPage&&!(opts&&opts.force)){
+      const hit=commentCache.get(cacheKey);
+      if(hit&&Date.now()-hit.ts<90000)return hit;
+      if(commentPending.has(cacheKey))return commentPending.get(cacheKey);
+    }
     const job=(async()=>{
       try{
-        const res=await invoke('dqd_fan_comments',{scoreId:sid});
+        const args={scoreId:sid};
+        if(opts?.next)args.next=String(opts.next);
+        if(opts?.pn)args.pn=Number(opts.pn);
+        if(sortKey)args.sort=sortKey;
+        const res=await invoke('dqd_fan_comments',args);
         const pack={ts:Date.now(),...res};
-        commentCache.set(sid,pack);
+        if(!isPage)commentCache.set(cacheKey,pack);
         return pack;
       }catch{
         return null;
       }
-    })().finally(()=>commentPending.delete(sid));
-    commentPending.set(sid,job);
+    })().finally(()=>{if(!isPage)commentPending.delete(cacheKey)});
+    if(!isPage)commentPending.set(cacheKey,job);
     return job;
+  }
+
+  async function fetchCommentReplies(commentId,opts){
+    const cid=String(commentId||'').trim();
+    if(!/^\d+$/.test(cid))return null;
+    const sortKey=(opts&&opts.sort)||'up';
+    const isPage=!!(opts&&opts.next);
+    const cacheKey=cid+':'+sortKey;
+    if(!isPage&&!(opts&&opts.force)){
+      const hit=replyCache.get(cacheKey);
+      if(hit&&Date.now()-hit.ts<60000)return hit;
+    }
+    try{
+      const args={commentId:cid,sort:sortKey};
+      if(opts?.next)args.next=String(opts.next);
+      if(opts?.pn)args.pn=Number(opts.pn);
+      const res=await invoke('dqd_comment_replies',args);
+      const pack={ts:Date.now(),...res};
+      if(!isPage)replyCache.set(cacheKey,pack);
+      return pack;
+    }catch{
+      return null;
+    }
   }
 
   // Post-render async hydration: studio cutouts + real Dongqiudi hot comment like counts (in-place patch, zero layout jump!)
@@ -611,12 +791,23 @@ const Ratings=(()=>{
     const txtEl=bar.querySelector('[data-hot-txt]');
     const p=players.find(x=>x.scoreId===sid);
     const liked=p?isLiked(p):false;
-    if(data?.top_comment&&txtEl&&bar.classList.contains('is-empty')){
-      bar.classList.remove('is-empty');
-      const tag=bar.querySelector('.rt-hot-tag');
-      if(tag){tag.textContent='热评';tag.classList.remove('muted')}
-      txtEl.classList.remove('muted');
-      txtEl.textContent=data.top_comment;
+    if(data?.top_comment&&txtEl){
+      if(bar.classList.contains('is-empty')||txtEl.classList.contains('muted')){
+        bar.classList.remove('is-empty');
+        const tag=bar.querySelector('.rt-hot-tag');
+        if(tag){tag.textContent='热评';tag.classList.remove('muted')}
+        txtEl.classList.remove('muted');
+      }
+      txtEl.innerHTML=renderRichText(data.top_comment);
+      if(data.top_thumb&&!bar.querySelector('.rt-hot-thumb')){
+        const th=document.createElement('img');
+        th.className='rt-hot-thumb';
+        th.referrerPolicy='no-referrer';
+        th.src=data.top_thumb;
+        th.alt='';
+        th.onerror=()=>th.remove();
+        txtEl.parentElement.insertBefore(th,txtEl);
+      }
     }
     if(cntEl){
       if(data?.top_likes!=null){
@@ -693,32 +884,379 @@ const Ratings=(()=>{
     }
   }
 
-  function renderCommentItems(list,emptyTxt){
-    if(!list?.length)return '<div class="rt-empty">'+esc(emptyTxt)+'</div>';
-    return '<div class="rt-cmt-list">'+list.map(c=>{
-      const starStr=c.star>0?('★'.repeat(Math.min(5,c.star))+'☆'.repeat(Math.max(0,5-c.star))):'';
-      return '<div class="rt-cmt-item'+(c.god?' is-god':'')+'">'
-        +'<div class="rt-cmt-head">'
-          +(c.avatar?'<img class="rt-cmt-ava" referrerpolicy="no-referrer" src="'+esc(c.avatar)+'" alt="" onerror="this.hidden=true">':'')
-          +'<strong class="rt-cmt-user">'+esc(c.user||'球迷')+'</strong>'
-          +(starStr?'<span class="rt-cmt-stars">'+starStr+'</span>':'')
-          +(c.status?'<span class="rt-cmt-tag">'+esc(c.status)+'</span>':'')
-          +'<span class="rt-cmt-likes">'+ICO_THUMB+' '+esc(fmtInt(c.likes||0))+'</span>'
+  function isCommentLiked(cid){return cid&&localStorage.getItem('kym.clike.'+cid)==='1'}
+  function toggleCommentLike(cid,baseLikes,btn,ev){
+    if(ev)ev.stopPropagation();
+    if(!cid)return;
+    const next=!isCommentLiked(cid);
+    if(next)localStorage.setItem('kym.clike.'+cid,'1');
+    else localStorage.removeItem('kym.clike.'+cid);
+    if(btn){
+      btn.classList.toggle('on',next);
+      const sp=btn.querySelector('span');
+      if(sp)sp.textContent=fmtInt((Number(baseLikes)||0)+(next?1:0));
+    }
+  }
+
+  function renderStarBadge(star){
+    const n=Math.max(0,Math.min(5,Number(star)||0));
+    if(!n)return '';
+    let html='<span class="rt-c-stars" title="球迷打分 '+n+' 星 ('+(n*2)+'分)">';
+    for(let k=1;k<=5;k++)html+='<i class="rt-st'+(k<=n?' on':'')+'">'+(k<=n?'★':'☆')+'</i>';
+    return html+'</span>';
+  }
+
+  function renderCommentCard(c,opts){
+    const o=opts||{};
+    const cid=String(c.id||'');
+    const liked=isCommentLiked(cid);
+    const baseLikes=Number(c.likes)||0;
+    const dispLikes=baseLikes+(liked?1:0);
+    const pendants=rows(c.pendants).slice(0,3).map(pd=>
+      '<img class="rt-c-pendant" referrerpolicy="no-referrer" src="'+esc(pd.url)+'" title="'+esc(pd.title||'')+'" alt="" onerror="this.remove()">'
+    ).join('');
+    const isOwner=!!(c.is_owner||(o.ownerUid&&c.user_id&&String(c.user_id)===String(o.ownerUid)));
+    const nameStyle=c.name_color&&/^#[0-9a-fA-F]{3,8}$/.test(c.name_color)?(' style="color:'+c.name_color+'"'):'';
+
+    const metaParts=[];
+    if(c.status)metaParts.push('<span class="rt-c-status">'+esc(c.status)+'</span>');
+    const tm=fmtSmartTime(c.time);
+    if(tm)metaParts.push('<span>'+esc(tm)+'</span>');
+    if(c.iptext)metaParts.push('<span class="rt-c-ip">'+esc(c.iptext)+'</span>');
+    if(c.bio)metaParts.push('<span class="rt-c-bio" title="'+esc(c.bio)+'">'+esc(c.bio)+'</span>');
+
+    const quoteHtml=c.quote?.content
+      ?'<div class="rt-c-quote"><b>@'+esc(c.quote.user||'球迷')+'</b>：'+renderRichText(c.quote.content)+'</div>'
+      :'';
+
+    const bodyHtml=c.content?'<p class="rt-c-body">'+renderRichText(c.content)+'</p>':'';
+
+    let audioHtml='';
+    if(c.audio&&c.audio.url){
+      const dur=Math.max(1,Number(c.audio.duration)||0);
+      const aid='aud_'+(cid||Math.random().toString(36).slice(2,8));
+      const trId='tr_'+aid;
+      const wPx=Math.min(220,Math.max(96,76+dur*11));
+      const hasText=!!(c.audio.text&&c.audio.text.trim());
+      audioHtml='<div class="rt-aud-row">'
+        +'<button type="button" class="rt-aud-bubble" style="width:'+wPx+'px" data-aud-btn="'+aid+'" data-dur="'+dur+'" onclick="Ratings.toggleAudio(\''+aid+'\',\''+qEsc(c.audio.url)+'\','+dur+',event)" title="点击播放懂球帝语音评论">'
+          +'<span class="rt-aud-waves"><i></i><i></i><i></i></span>'
+          +'<span class="rt-aud-dur">'+dur+'"</span>'
+        +'</button>'
+        +(hasText?'<button type="button" class="rt-aud-tr-btn" onclick="Ratings.toggleTranscript(\''+trId+'\',event)">转文字</button>':'')
+      +'</div>'
+      +(hasText?'<div class="rt-aud-transcript" id="'+trId+'" hidden><small>语音转文字</small>'+renderRichText(c.audio.text)+'</div>':'');
+    }
+
+    const atts=rows(c.attachments);
+    let mediaHtml='';
+    if(atts.length){
+      const cls=atts.length===1?'rt-c-media single':'rt-c-media multi';
+      mediaHtml='<div class="'+cls+'">'+atts.map(a=>{
+        const full=a.url||a.thumb||'';
+        const thumb=a.thumb||a.url||'';
+        const cap=(c.user||'球迷')+' 的评论配图';
+        return '<button type="button" class="rt-c-img-btn" onclick="Ratings.openImage(\''+qEsc(full)+'\',\''+qEsc(cap)+'\',event)" title="点击查看大图">'
+          +'<img referrerpolicy="no-referrer" loading="lazy" src="'+esc(thumb)+'" alt="" onerror="this.parentElement.remove()">'
+        +'</button>';
+      }).join('')+'</div>';
+    }
+
+    const stmts=rows(c.statements);
+    const reactHtml=stmts.length
+      ?'<div class="rt-c-reacts">'+stmts.map(st=>
+        '<span class="rt-c-react" title="'+esc(st.key)+'">'+emojiSpriteHtml(st.key,'rt-em react')+'<b>'+esc(fmtInt(st.count))+'</b></span>'
+      ).join('')+'</div>'
+      :'';
+
+    const replyBtn=(!o.hideRepliesBtn&&Number(c.replies)>0&&cid)
+      ?'<button type="button" class="rt-c-reply-btn" onclick="Ratings.openReplies(\''+esc(cid)+'\',event)"><span>共 '+fmtInt(c.replies)+' 条回复</span><i class="rt-chev">›</i></button>'
+      :'';
+
+    const cls='rt-c-card'+(c.god?' is-god':'')+(o.isParent?' is-parent':'')+(o.isReply?' is-reply':'');
+    return '<article class="'+cls+'" data-cid="'+esc(cid)+'">'
+      +'<div class="rt-c-top">'
+        +(c.avatar
+          ?'<img class="rt-c-ava" referrerpolicy="no-referrer" src="'+esc(c.avatar)+'" alt="" onerror="this.src=\'\';this.classList.add(\'broken\')">'
+          :'<span class="rt-c-ava fallback">'+esc((c.user||'球').slice(0,1))+'</span>')
+        +'<div class="rt-c-who">'
+          +'<div class="rt-c-name-row">'
+            +'<strong class="rt-c-user"'+nameStyle+'>'+esc(c.user||'球迷')+'</strong>'
+            +pendants
+            +(c.god?'<span class="rt-c-badge god">神评</span>':'')
+            +(isOwner&&o.isReply?'<span class="rt-c-badge owner">楼主</span>':'')
+          +'</div>'
+          +'<div class="rt-c-sub">'
+            +renderStarBadge(c.star)
+            +metaParts.join('<i class="rt-dot">·</i>')
+          +'</div>'
         +'</div>'
-        +'<p class="rt-cmt-body">'+esc(c.content||'')+'</p>'
-        +(c.replies>0||c.time?'<div class="rt-cmt-foot">'+(c.time?'<span>'+esc(String(c.time).slice(5,16))+'</span>':'')+(c.replies>0?'<span>'+c.replies+' 条回复</span>':'')+'</div>':'')
-      +'</div>';
-    }).join('')+'</div>';
+        +'<button type="button" class="rt-c-like'+(liked?' on':'')+'" onclick="Ratings.toggleCommentLike(\''+esc(cid)+'\','+baseLikes+',this,event)" title="'+(liked?'取消点赞':'点赞')+'">'
+          +'<span>'+fmtInt(dispLikes)+'</span>'+ICO_THUMB
+        +'</button>'
+      +'</div>'
+      +'<div class="rt-c-main">'
+        +quoteHtml
+        +bodyHtml
+        +audioHtml
+        +mediaHtml
+        +reactHtml
+        +replyBtn
+      +'</div>'
+    +'</article>';
+  }
+
+  function renderRightFeed(){
+    const host=document.getElementById('rtModalRight');
+    if(!host||!host.isConnected)return;
+    const p=players[modalState.idx];
+    if(!p)return;
+
+    if(modalState.replyView){
+      const rv=modalState.replyView;
+      const sortOpts=rows(rv.data?.sort_options).length?rv.data.sort_options:[
+        {key:'up',value:'默认排序'},{key:'down',value:'查看最新'},{key:'hot',value:'查看最热'}
+      ];
+      const sortPills=sortOpts.map(s=>
+        '<button type="button" class="rt-r-sort'+(rv.sort===s.key?' on':'')+'" onclick="Ratings.setReplySort(\''+esc(s.key)+'\')">'+esc(s.value)+'</button>'
+      ).join('');
+      const parent=rv.data?.parent||rv.fallbackParent;
+      const ownerUid=parent?.user_id||'';
+      const total=rv.data?.total||parent?.replies||rows(rv.replies).length;
+      const hasMore=!!(rv.next_cursor&&rv.next_cursor.next);
+      host.innerHTML=''
+        +'<div class="rt-r-head">'
+          +'<button type="button" class="rt-r-back" onclick="Ratings.backToComments()">‹ 返回评论</button>'
+          +'<strong class="rt-r-title">回复详情</strong>'
+          +'<div class="rt-r-sorts">'+sortPills+'</div>'
+        +'</div>'
+        +'<div class="rt-r-scroll" id="rtRightScroll">'
+          +(parent?renderCommentCard(parent,{isParent:true,hideRepliesBtn:true}):'')
+          +'<div class="rt-r-sec-bar"><span>全部回复 ('+fmtInt(total)+')</span></div>'
+          +(rv.loading
+            ?'<div class="rt-empty"><i class="dot ok pulse"></i> 正在加载全部楼中楼回复…</div>'
+            :(rows(rv.replies).length
+              ?'<div class="rt-c-list">'+rv.replies.map(r=>renderCommentCard(r,{isReply:true,hideRepliesBtn:true,ownerUid})).join('')+'</div>'
+                +(hasMore?'<div class="rt-more-wrap"><button type="button" class="rt-more-btn" '+(rv.loadingMore?'disabled':'')+' onclick="Ratings.loadMoreReplies()">'+(rv.loadingMore?'正在加载更多回复…':'加载更多回复')+'</button></div>':'')
+              :'<div class="rt-empty">暂无更多回复</div>'))
+        +'</div>';
+      return;
+    }
+
+    const data=modalState.comments;
+    const hotList=rows(data?.hot);
+    const allList=rows(data?.latest);
+    const totalAll=data?.total||allList.length;
+    const activeTab=modalState.cmtTab==='all'?'all':(hotList.length?'hot':'all');
+    const rawList=activeTab==='hot'?hotList:allList;
+    const filtered=rawList.filter(c=>{
+      if(modalState.mediaFilter==='img')return rows(c.attachments).length>0;
+      if(modalState.mediaFilter==='aud')return !!(c.audio&&c.audio.url);
+      return true;
+    });
+    const hasImg=rawList.some(c=>rows(c.attachments).length>0);
+    const hasAud=rawList.some(c=>!!(c.audio&&c.audio.url));
+    const hasMore=activeTab==='all'&&!!(data?.next_cursor&&data.next_cursor.next);
+
+    let listHtml='';
+    if(!p.scoreId&&!p.comments?.length){
+      listHtml='<div class="rt-empty">该球员本场暂未开启懂球帝球迷评论区</div>';
+    }else if(!data&&p.scoreId){
+      listHtml='<div class="rt-empty"><i class="dot ok pulse"></i> 正在同步懂球帝赛后精彩评论、热图与语音…</div>';
+    }else if(!filtered.length){
+      const fallback=p.comments?.length&&modalState.mediaFilter==='all'
+        ?p.comments.map(c=>({id:'',user:c?.nickname||'球迷',content:c?.content||'',likes:0}))
+        :[];
+      listHtml=fallback.length
+        ?'<div class="rt-c-list">'+fallback.map(c=>renderCommentCard(c)).join('')+'</div>'
+        :'<div class="rt-empty">'+(modalState.mediaFilter!=='all'?'当前筛选项下暂无评论，可切换回「全部」':'暂无更多球迷评论')+'</div>';
+    }else{
+      listHtml='<div class="rt-c-list">'+filtered.map(c=>renderCommentCard(c)).join('')+'</div>'
+        +(hasMore?'<div class="rt-more-wrap"><button type="button" class="rt-more-btn" '+(modalState.loadingMore?'disabled':'')+' onclick="Ratings.loadMoreComments()">'+(modalState.loadingMore?'正在加载更多球评…':'加载更多球评')+'</button></div>':'');
+    }
+
+    host.innerHTML=''
+      +'<div class="rt-r-head">'
+        +'<div class="rt-r-tabs">'
+          +'<button type="button" class="rt-r-tab'+(activeTab==='hot'?' on':'')+'" onclick="Ratings.setCommentTab(\'hot\')">精彩评论'+(hotList.length?' <em>'+hotList.length+'</em>':'')+'</button>'
+          +'<button type="button" class="rt-r-tab'+(activeTab==='all'?' on':'')+'" onclick="Ratings.setCommentTab(\'all\')">全部评论'+(totalAll?' <em>'+fmtInt(totalAll)+'</em>':'')+'</button>'
+        +'</div>'
+        +'<div class="rt-r-filters">'
+          +'<button type="button" class="rt-r-chip'+(modalState.mediaFilter==='all'?' on':'')+'" onclick="Ratings.setCommentFilter(\'all\')">全部</button>'
+          +(hasImg||modalState.mediaFilter==='img'?'<button type="button" class="rt-r-chip'+(modalState.mediaFilter==='img'?' on':'')+'" onclick="Ratings.setCommentFilter(\'img\')">🖼️ 热图</button>':'')
+          +(hasAud||modalState.mediaFilter==='aud'?'<button type="button" class="rt-r-chip'+(modalState.mediaFilter==='aud'?' on':'')+'" onclick="Ratings.setCommentFilter(\'aud\')">🎙️ 语音</button>':'')
+          +(activeTab==='all'
+            ?'<button type="button" class="rt-r-chip'+(modalState.cmtSort==='up'?' on':'')+'" onclick="Ratings.setCommentSort(\''+(modalState.cmtSort==='up'?'down':'up')+'\')" title="切换评论排序">'+(modalState.cmtSort==='up'?'按热度':'按最新')+'</button>'
+            :'')
+        +'</div>'
+      +'</div>'
+      +'<div class="rt-r-scroll" id="rtRightScroll">'+listHtml+'</div>';
+  }
+
+  function findCommentInModal(cid){
+    const d=modalState.comments;
+    if(!d)return null;
+    for(const arr of [rows(d.hot),rows(d.latest)]){
+      const hit=arr.find(x=>String(x.id)===String(cid));
+      if(hit)return hit;
+    }
+    return null;
+  }
+
+  async function openReplies(cid,ev){
+    if(ev)ev.stopPropagation();
+    stopAudio();
+    const fallbackParent=findCommentInModal(cid);
+    modalState.replyView={cid,sort:'up',loading:true,loadingMore:false,fallbackParent,data:null,replies:[],next_cursor:null};
+    renderRightFeed();
+    await loadEmojiAtlas();
+    const res=await fetchCommentReplies(cid,{sort:'up'});
+    if(!modalState.replyView||modalState.replyView.cid!==cid)return;
+    modalState.replyView.loading=false;
+    if(res){
+      modalState.replyView.data=res;
+      modalState.replyView.replies=rows(res.replies);
+      modalState.replyView.next_cursor=res.next_cursor||null;
+    }
+    renderRightFeed();
+  }
+
+  async function setReplySort(sortKey){
+    const rv=modalState.replyView;
+    if(!rv||rv.sort===sortKey)return;
+    stopAudio();
+    rv.sort=sortKey;
+    rv.loading=true;
+    rv.replies=[];
+    rv.next_cursor=null;
+    renderRightFeed();
+    const res=await fetchCommentReplies(rv.cid,{sort:sortKey});
+    if(!modalState.replyView||modalState.replyView.cid!==rv.cid||modalState.replyView.sort!==sortKey)return;
+    rv.loading=false;
+    if(res){
+      rv.data=res;
+      rv.replies=rows(res.replies);
+      rv.next_cursor=res.next_cursor||null;
+    }
+    renderRightFeed();
+  }
+
+  async function loadMoreReplies(){
+    const rv=modalState.replyView;
+    if(!rv||rv.loadingMore||!rv.next_cursor?.next)return;
+    rv.loadingMore=true;
+    renderRightFeed();
+    const res=await fetchCommentReplies(rv.cid,{sort:rv.sort,next:rv.next_cursor.next,pn:rv.next_cursor.pn});
+    if(!modalState.replyView||modalState.replyView.cid!==rv.cid)return;
+    rv.loadingMore=false;
+    if(res){
+      const seen=new Set(rv.replies.map(x=>String(x.id)));
+      for(const item of rows(res.replies)){
+        if(!seen.has(String(item.id))){rv.replies.push(item);seen.add(String(item.id))}
+      }
+      rv.next_cursor=res.next_cursor||null;
+    }else{
+      rv.next_cursor=null;
+    }
+    renderRightFeed();
+  }
+
+  function backToComments(){
+    stopAudio();
+    modalState.replyView=null;
+    renderRightFeed();
+  }
+
+  function setCommentTab(tab){
+    stopAudio();
+    modalState.cmtTab=tab;
+    modalState.mediaFilter='all';
+    renderRightFeed();
+  }
+
+  function setCommentFilter(f){
+    modalState.mediaFilter=f;
+    renderRightFeed();
+  }
+
+  async function setCommentSort(sortKey){
+    const p=players[modalState.idx];
+    if(!p?.scoreId)return;
+    stopAudio();
+    modalState.cmtSort=sortKey;
+    modalState.comments=null;
+    renderRightFeed();
+    const res=await fetchFanComments(p.scoreId,{sort:sortKey,force:true});
+    if(players[modalState.idx]?.scoreId!==p.scoreId)return;
+    modalState.comments=res?{...res,hot:rows(res.hot),latest:rows(res.latest)}:{hot:[],latest:[],total:0};
+    renderRightFeed();
+  }
+
+  async function loadMoreComments(){
+    const p=players[modalState.idx];
+    const d=modalState.comments;
+    if(!p?.scoreId||!d?.next_cursor?.next||modalState.loadingMore)return;
+    modalState.loadingMore=true;
+    renderRightFeed();
+    const res=await fetchFanComments(p.scoreId,{next:d.next_cursor.next,pn:d.next_cursor.pn,sort:modalState.cmtSort});
+    if(players[modalState.idx]?.scoreId!==p.scoreId)return;
+    modalState.loadingMore=false;
+    if(res){
+      const seen=new Set(rows(d.latest).map(x=>String(x.id)));
+      for(const item of rows(res.latest)){
+        if(!seen.has(String(item.id))){d.latest.push(item);seen.add(String(item.id))}
+      }
+      d.next_cursor=res.next_cursor||null;
+    }else{
+      d.next_cursor=null;
+    }
+    renderRightFeed();
+  }
+
+  function setLeftTab(tab){
+    modalState.leftTab=tab;
+    document.querySelectorAll('.rt-l-tab').forEach(b=>b.classList.toggle('on',b.dataset.ltab===tab));
+    document.querySelectorAll('.rt-l-pane').forEach(el=>el.hidden=el.dataset.lpane!==tab);
+    if(tab==='pitch'){
+      const p=players[modalState.idx];
+      if(p&&!p.isCoach)document.querySelectorAll('.rt-l-pane[data-lpane="pitch"] [data-map]').forEach(el=>pitch(el,{id:p.mid},p));
+    }
+  }
+
+  function stepPlayer(delta){
+    if(!visibleOrder.length)return;
+    const pos=visibleOrder.indexOf(modalState.idx);
+    if(pos<0)return;
+    const nextPos=(pos+delta+visibleOrder.length)%visibleOrder.length;
+    detail(visibleOrder[nextPos]);
+  }
+
+  async function refreshModalComments(){
+    const p=players[modalState.idx];
+    if(!p?.scoreId)return;
+    stopAudio();
+    modalState.replyView=null;
+    modalState.comments=null;
+    renderRightFeed();
+    const res=await fetchFanComments(p.scoreId,{force:true,sort:modalState.cmtSort==='up'?'up':''});
+    if(players[modalState.idx]?.scoreId!==p.scoreId)return;
+    modalState.comments=res?{...res,hot:rows(res.hot),latest:rows(res.latest)}:{hot:[],latest:[],total:0};
+    renderRightFeed();
   }
 
   function detail(i){
     const p=players[i];if(!p)return;
+    stopAudio();
     const pending=dqdDetailData?.fetchingFans;
     if(pending&&typeof pending.then==='function'){
       const d=dqdDetailData;
       pending.then(()=>{if(d===dqdDetailData&&players[i]?.pid===p.pid&&document.querySelector('#info[open] [data-wait-fans]'))detail(i)});
     }
     const hi=dqdDetailData?.header||{};
+    const teamA={name:hi.team_A_name||dqdDetailData?.meta?.home||'主队',logo:hi.team_A_logo||''};
+    const teamB={name:hi.team_B_name||dqdDetailData?.meta?.away||'客队',logo:hi.team_B_logo||''};
+    const scoreA=hi.fs_A??hi.score_A??'', scoreB=hi.fs_B??hi.score_B??'';
+    const scoreTxt=(scoreA!==''&&scoreB!=='')?(scoreA+' - '+scoreB):'VS';
     const teamName=hi['team_'+p.team+'_name']||(p.team==='A'?'主队':'客队');
     const tech=num(p.rate??p.rating), fan=num(p.fan);
     const heroVal=fan>0?fan:(tech>0?tech:null);
@@ -729,65 +1267,105 @@ const Ratings=(()=>{
     const actual=sections.map(group=>{
       const cells=rows(group?.data).filter(x=>x?.type&&['string','number'].includes(typeof x.data)&&x.data!=='')
         .map(x=>'<span>'+esc(x.type)+'<strong>'+esc(x.data)+'</strong></span>').join('');
-      return cells?'<h4>'+esc(group.type)+'</h4><div class="rt-data">'+cells+'</div>':'';
+      return cells?'<h5>'+esc(group.type)+'</h5><div class="rt-data compact">'+cells+'</div>':'';
     }).join('');
     const stats=actual||Object.entries(groups).map(([title,str])=>{
       const cells=str.split(' ').map(pair=>{
         const [label,k]=pair.split(':'), v=p[k]??p[k.replace(/_(.)/g,(_,c)=>c.toUpperCase())]??p[label];
         return v==null||typeof v==='object'?'':'<span>'+label+'<strong>'+esc(v)+'</strong></span>';
       }).join('');
-      return cells?'<h4>'+title+'</h4><div class="rt-data">'+cells+'</div>':'';
+      return cells?'<h5>'+title+'</h5><div class="rt-data compact">'+cells+'</div>':'';
     }).join('');
 
     const dist=[5,4,3,2,1].map(n=>num(Array.isArray(p.dist)?p.dist[n-1]:p.dist?.[n]));
-    const total=dist.reduce((a,b)=>a+(b||0),0);
-    const distHtml=(total>0&&dist.every(v=>v!=null&&v>=0))
-      ?'<h4>懂球帝球迷评分分布 · '+fmtInt(total)+' 票</h4><div class="rt-m-dist">'
+    const totalVotes=dist.reduce((a,b)=>a+(b||0),0);
+    const distTones=['high','high','mid','low','bad'];
+    const distHtml=(totalVotes>0&&dist.every(v=>v!=null&&v>=0))
+      ?'<div class="rt-m-card"><div class="rt-m-sec-hd"><span>球迷评分分布</span><small>'+fmtInt(totalVotes)+' 票</small></div><div class="rt-m-dist">'
         +dist.map((v,j)=>{
-          const pct=(100*v/total);
-          return '<div class="rt-m-dist-row"><span class="st">'+(5-j)+' ★</span><div class="bar"><i style="width:'+pct.toFixed(1)+'%"></i></div><span class="pct">'+pct.toFixed(1)+'%</span><span class="cnt">'+fmtInt(v)+'</span></div>';
-        }).join('')+'</div>':'';
+          const pct=(100*v/totalVotes);
+          return '<div class="rt-m-dist-row"><span class="st">'+(5-j)+'★</span><div class="bar"><i class="'+distTones[j]+'" style="width:'+pct.toFixed(1)+'%"></i></div><span class="pct">'+pct.toFixed(1)+'%</span><span class="cnt">'+fmtInt(v)+'</span></div>';
+        }).join('')+'</div></div>':'';
 
     const canProfile=/^\d+$/.test(String(p.pid||''))&&!p.isCoach;
     const cCached=p.scoreId?commentCache.get(p.scoreId):null;
-    const initialCmt=cCached
-      ?(cCached.hot?.length?'<h4>懂球帝精选热评 ('+cCached.hot.length+')</h4>'+renderCommentItems(cCached.hot,'暂无精选热评'):'')
-       +(cCached.latest?.length?'<h4>最新球评'+(cCached.total?' · 共 '+fmtInt(cCached.total)+' 条':'')+'</h4>'+renderCommentItems(cCached.latest,'暂无最新球评'):'')
-      :(p.scoreId?'<h4>懂球帝球迷热评</h4><div class="rt-empty" data-cmt-slot="'+esc(p.scoreId)+'">正在加载懂球帝球迷精选评论…</div>'
-        :(p.comments?.length?'<h4>球迷热评</h4>'+renderCommentItems(p.comments.map(c=>({user:c?.nickname||'球迷',content:c?.content||'',likes:0})),'暂无热评'):''));
+    const posInList=visibleOrder.indexOf(i);
+    const canStep=visibleOrder.length>1&&posInList>=0;
 
-    show('<section class="rt rt-modal">'
-      +'<div class="rt-m-hero">'
-        +portraitHtml(p,'rt-m-ava')
-        +'<div class="rt-m-id">'
-          +'<div class="rt-m-name-row"><h3>'+nameOf(p)+'</h3><span class="rt-m-team">'+esc(teamName)+' · '+esc(roleLine(p))+'</span></div>'
-          +eventsHtml(p)
-          +'<div class="rt-m-vote-bar"><span class="rt-vote-lbl'+(savedV?' rated':'')+'" data-vote-lbl="'+i+'">'+(savedV?('我的评分 '+savedV*2+'.0'):'我的评分')+'</span><div class="rt-stars" data-vote="'+i+'" onmouseleave="Ratings.leaveStars(this)">'+starsHtml(p,i)+'</div>'
-          +(canProfile?'<button type="button" class="rt-profile-btn" onclick="Ratings.openProfile(\''+esc(p.pid)+'\',\''+qEsc(rawNameOf(p))+'\',\''+esc(imgUrlOf(p))+'\',\''+qEsc(teamName)+'\')">球员完整档案 ↗</button>':'')
+    modalState={
+      idx:i,
+      leftTab:'stats',
+      cmtTab:'hot',
+      mediaFilter:'all',
+      cmtSort:'down',
+      replyView:null,
+      comments:cCached?{...cCached,hot:rows(cCached.hot),latest:rows(cCached.latest)}:null,
+      loadingMore:false
+    };
+
+    show('<section class="rt rt-modal rt-studio">'
+      +'<header class="rt-m-topbar">'
+        +'<div class="rt-m-match">'
+          +(teamA.logo?'<img referrerpolicy="no-referrer" src="'+esc(teamA.logo)+'" alt="" onerror="this.hidden=true">':'')
+          +'<span class="rt-m-mname">'+esc(teamA.name)+'</span>'
+          +'<b class="rt-m-mscore">'+esc(scoreTxt)+'</b>'
+          +'<span class="rt-m-mname">'+esc(teamB.name)+'</span>'
+          +(teamB.logo?'<img referrerpolicy="no-referrer" src="'+esc(teamB.logo)+'" alt="" onerror="this.hidden=true">':'')
+        +'</div>'
+        +(canStep
+          ?'<div class="rt-m-stepper">'
+            +'<button type="button" onclick="Ratings.stepPlayer(-1)" title="上一位球员">‹</button>'
+            +'<span>'+nameOf(p)+' <em>('+(posInList+1)+'/'+visibleOrder.length+')</em></span>'
+            +'<button type="button" onclick="Ratings.stepPlayer(1)" title="下一位球员">›</button>'
           +'</div>'
+          :'<div class="rt-m-stepper solo"><span>'+nameOf(p)+' · 懂球帝球评</span></div>')
+        +'<div class="rt-m-topacts">'
+          +'<button type="button" class="rt-m-act" onclick="Ratings.poster('+i+',event)" title="生成战犯/MVP海报">📸 海报</button>'
+          +(p.scoreId?'<button type="button" class="rt-m-act" onclick="Ratings.refreshModalComments()" title="刷新最新评论">↻ 刷新</button>':'')
+          +'<button type="button" class="rt-m-act close" onclick="$(\'#info\').close()">✕ 关闭</button>'
         +'</div>'
-        +'<div class="rt-m-scores">'
-          +(tech>0?'<div class="rt-tech">技术分 <b>'+fmt(tech)+'</b></div>':'')
-          +'<div class="rt-big-score '+scoreTone(heroVal)+'">'+fmt(heroVal)+'</div>'
-          +'<div class="rt-votes">'+(p.votes>0?fmtInt(p.votes)+'人评分':(fan>0?'球迷评分':'官方评分'))+'</div>'
-        +'</div>'
+      +'</header>'
+      +'<div class="rt-m-split">'
+        +'<aside class="rt-m-left">'
+          +'<div class="rt-m-hero">'
+            +portraitHtml(p,'rt-m-ava')
+            +'<div class="rt-m-id">'
+              +'<div class="rt-m-name-row"><h3>'+nameOf(p)+'</h3></div>'
+              +'<div class="rt-m-team">'+esc(teamName)+' · '+esc(roleLine(p))+'</div>'
+              +eventsHtml(p)
+            +'</div>'
+            +'<div class="rt-m-scores">'
+              +(tech>0?'<div class="rt-tech">技术分 <b>'+fmt(tech)+'</b></div>':'')
+              +'<div class="rt-big-score '+scoreTone(heroVal)+'">'+fmt(heroVal)+'</div>'
+              +'<div class="rt-votes">'+(p.votes>0?fmtInt(p.votes)+'人评分':(fan>0?'球迷评分':'官方评分'))+'</div>'
+            +'</div>'
+          +'</div>'
+          +'<div class="rt-m-vote-strip">'
+            +'<div class="rt-m-vote-l"><span class="rt-vote-lbl'+(savedV?' rated':'')+'" data-vote-lbl="'+i+'">'+(savedV?('我的评分 '+savedV*2+'.0'):'我的评分')+'</span><div class="rt-stars" data-vote="'+i+'" onmouseleave="Ratings.leaveStars(this)">'+starsHtml(p,i)+'</div></div>'
+            +(canProfile?'<button type="button" class="rt-profile-btn" onclick="Ratings.openProfile(\''+esc(p.pid)+'\',\''+qEsc(rawNameOf(p))+'\',\''+esc(imgUrlOf(p))+'\',\''+qEsc(teamName)+'\')">完整档案 ↗</button>':'')
+          +'</div>'
+          +(summaries.length?'<div class="rt-m-highlights">'+summaries.map(s=>'<span>✦ '+esc(s)+'</span>').join('')+'</div>':'')
+          +distHtml
+          +(p.trend?.length?'<p class="rt-trend">评分走势　'+p.trend.map(t=>fmt(t?.score??t)).join(' → ')+'</p>':'')
+          +((stats||!p.isCoach)?'<div class="rt-m-card rt-m-tabs-card">'
+            +'<div class="rt-l-tabs">'
+              +'<button type="button" class="rt-l-tab on" data-ltab="stats" onclick="Ratings.setLeftTab(\'stats\')">📊 本场技术数据</button>'
+              +(!p.isCoach?'<button type="button" class="rt-l-tab" data-ltab="pitch" onclick="Ratings.setLeftTab(\'pitch\')">🔥 热力图 & 射门图</button>':'')
+            +'</div>'
+            +'<div class="rt-l-pane" data-lpane="stats">'+(stats||'<div class="rt-empty">暂无详细技术统计</div>')+'</div>'
+            +(!p.isCoach?'<div class="rt-l-pane" data-lpane="pitch" hidden>'+(pending?'<small data-wait-fans>正在读取球迷评分…</small>':'')+'<div class="rt-pitch-stack"><div data-map="heat"></div><div data-map="person"></div></div></div>':'')
+          +'</div>':'')
+          +'<small class="rt-modal-foot">实时同步懂球帝官方数据 · 星级与点赞保存在本机</small>'
+        +'</aside>'
+        +'<main class="rt-m-right" id="rtModalRight"></main>'
       +'</div>'
-      +(summaries.length?'<div class="rt-m-highlights">'+summaries.map(s=>'<span>✦ '+esc(s)+'</span>').join('')+'</div>':'')
-      +distHtml
-      +'<div id="rtModalComments">'+initialCmt+'</div>'
-      +(p.trend?.length?'<p class="rt-trend">评分走势　'+p.trend.map(t=>fmt(t?.score??t)).join(' → ')+'</p>':'')
-      +stats
-      +(!p.isCoach?((pending?'<small data-wait-fans>正在读取球迷评分…</small>':'')+'<div class="rt-pitch-grid"><div data-map="heat"></div><div data-map="person"></div></div>'):'')
-      +'<small class="rt-modal-foot">实时同步懂球帝官方数据 · 星级与点赞保存在本机</small>'
     +'</section>');
-    const dlgTitle=document.querySelector('#info > .row > h3');
-    if(dlgTitle){
-      dlgTitle.textContent='球员评分 · 懂球帝球评详情';
-      const dlg=document.querySelector('#info');
-      dlg?.addEventListener('close',()=>{dlgTitle.textContent='提示'},{once:true});
+
+    const dlg=document.querySelector('#info');
+    if(dlg){
+      dlg.addEventListener('close',()=>{stopAudio()},{once:true});
     }
 
-    // Hydrate modal portrait cutout & pitch maps & real comments
     const modalRoot=document.querySelector('#message');
     if(modalRoot){
       const mBox=modalRoot.querySelector('[data-cutout-box]:not(.is-cutout)');
@@ -797,22 +1375,21 @@ const Ratings=(()=>{
           if(uri&&mBox.isConnected){const im=mBox.querySelector('img');if(im)im.src=uri;mBox.classList.add('is-cutout')}
         });
       }
-      if(!p.isCoach)modalRoot.querySelectorAll('[data-map]').forEach(el=>pitch(el,{id:p.mid},p));
-      if(p.scoreId&&!cCached){
-        fetchFanComments(p.scoreId).then(data=>{
-          const host=document.querySelector('#rtModalComments');
-          if(!host||!host.isConnected)return;
-          if(!data||(!data.hot?.length&&!data.latest?.length)){
-            host.innerHTML=p.comments?.length
-              ?'<h4>懂球帝球迷热评</h4>'+renderCommentItems(p.comments.map(c=>({user:c?.nickname||'球迷',content:c?.content||'',likes:0})),'暂无热评')
-              :'<h4>懂球帝球迷热评</h4><div class="rt-empty">暂无更多球迷评论</div>';
-            return;
-          }
-          host.innerHTML=(data.hot?.length?'<h4>懂球帝精选热评 ('+data.hot.length+')</h4>'+renderCommentItems(data.hot,'暂无精选热评'):'')
-            +(data.latest?.length?'<h4>最新球评'+(data.total?' · 共 '+fmtInt(data.total)+' 条':'')+'</h4>'+renderCommentItems(data.latest,'暂无最新球评'):'');
-        });
-      }
     }
+
+    renderRightFeed();
+    Promise.all([
+      loadEmojiAtlas(),
+      (p.scoreId&&!cCached)?fetchFanComments(p.scoreId):Promise.resolve(cCached)
+    ]).then(([,data])=>{
+      if(modalState.idx!==i)return;
+      if(data){
+        modalState.comments={...data,hot:rows(data.hot),latest:rows(data.latest)};
+      }else if(!modalState.comments){
+        modalState.comments={hot:[],latest:[],total:0};
+      }
+      renderRightFeed();
+    });
   }
 
   async function refresh(btn){
@@ -883,15 +1460,22 @@ const Ratings=(()=>{
     if(ev)ev.stopPropagation();
     const p=players[i];
     if(!p||typeof KymStudio==='undefined')return;
-    const sc=Number(p.fan||p.tech||0);
-    const barTxt=document.querySelector('[data-hot-txt="'+String(p.scoreId||'')+'"]')?.textContent||p.hot||'';
-    const matchLbl=(typeof dqdDetailData!=='undefined'&&dqdDetailData?.title)?dqdDetailData.title:'赛后评分';
-    KymStudio.openRatingPoster(p.name,sc>0?sc.toFixed(1):'—',p.team||'',p.avatar||'',barTxt,matchLbl);
+    const sc=primaryScoreOf(p);
+    const hi=dqdDetailData?.header||{};
+    const teamLbl=hi['team_'+p.team+'_name']||(p.team==='A'?'主队':'客队');
+    const cHit=p.scoreId?commentCache.get(p.scoreId):null;
+    const barTxt=cHit?.top_comment||document.querySelector('[data-hot-txt="'+String(p.scoreId||'')+'"]')?.textContent||p.comments?.[0]?.content||'';
+    const matchLbl=(hi.team_A_name&&hi.team_B_name)?(hi.team_A_name+' vs '+hi.team_B_name):(dqdDetailData?.title||'赛后评分');
+    KymStudio.openRatingPoster(rawNameOf(p),sc>0?sc.toFixed(1):'—',teamLbl,imgUrlOf(p),barTxt,matchLbl);
   }
 
   return {
     fanList,teamKey,pitch,comments,read,cards,score,roster,hydrate,detail,refresh,
     hoverStar,leaveStars,vote,toggleLike,openProfile,poster,
+    renderRichText,toggleAudio,stopAudio,toggleTranscript,openImage,zoomImg,
+    toggleCommentLike,openReplies,backToComments,setReplySort,loadMoreReplies,
+    setCommentTab,setCommentFilter,setCommentSort,loadMoreComments,
+    setLeftTab,stepPlayer,refreshModalComments,
     switchTeam(k){side=k;sortOpen=false;renderMatchDetailStage()},
     toggleDist(){showDist=!showDist;renderMatchDetailStage()},
     toggleSortMenu(ev){

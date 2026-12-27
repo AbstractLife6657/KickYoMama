@@ -2,7 +2,7 @@
 
 #define MyAppName "踢你妈 KYM"
 #define MyAppFullName "踢你妈 KYM · 足球数据中心"
-#define MyAppVersion "0.3.0"
+#define MyAppVersion "0.3.1"
 #define MyAppPublisher "踢你妈 KYM"
 #define MyAppExeName "FootballStudio.exe"
 
@@ -33,7 +33,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=force
 CloseApplicationsFilter={#MyAppExeName}
-VersionInfoVersion=0.3.0.0
+VersionInfoVersion=0.3.1.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppFullName} 安装程序
 VersionInfoProductName={#MyAppName}
@@ -123,6 +123,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "立即启动 {#MyAppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait skipifnotsilent
 
 [Code]
 function HasWebView2(): Boolean;

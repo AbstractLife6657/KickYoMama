@@ -447,7 +447,7 @@ const DqdPro=(()=>{
         +(c.god?'<span class="rt-hot-tag" style="font-size:10px;padding:1px 6px">神评</span>':'')
         +'<span class="rt-cmt-likes">👍 '+fmtNum(c.likes||0)+'</span>'
       +'</div>'
-      +'<p class="rt-cmt-body">'+esc(c.content||'')+'</p>'
+      +'<p class="rt-cmt-body">'+(typeof Ratings!=='undefined'&&Ratings.renderRichText?Ratings.renderRichText(c.content||''):esc(c.content||''))+'</p>'
       +(c.time||c.replies?'<div class="rt-cmt-foot">'+(c.time?'<span>'+esc(String(c.time).slice(5,16))+'</span>':'')+(c.replies?'<span>'+c.replies+' 条回复</span>':'')+'</div>':'')
     +'</div>').join('');
 

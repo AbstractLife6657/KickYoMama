@@ -11,7 +11,7 @@
 **沉浸式夜场绿茵足球数据中心 · 电影级足坛整活宇宙 · 纯本地离线「足一把」六合一大厅 · DeepSeek AI 研报桌面端**
 
 <p>
-  <img src="https://img.shields.io/badge/Version-v0.3.0-10B981?style=for-the-badge" alt="Version v0.3.0" />
+  <img src="https://img.shields.io/badge/Version-v0.3.1-10B981?style=for-the-badge" alt="Version v0.3.1" />
   <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Rust-Native%20Backend-000000?style=for-the-badge&logo=rust&logoColor=white" alt="Rust" />
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows x64" />
@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/License-MIT-059669?style=for-the-badge" alt="MIT License" />
 </p>
 
-> 基于 **Tauri v2 + Rust + WebView2** 构建的单文件原生 Windows 桌面应用（`36.3 MB` 绿色便携单文件 / `30.7 MB` 安装包）。  
+> 基于 **Tauri v2 + Rust + WebView2** 构建的单文件原生 Windows 桌面应用（`37.4 MB` 绿色便携单文件 / `31.4 MB` 安装包，内置**应用内自动推送更新 + 国内多镜像静默升级**）。  
 > 默认以纯粹的广播级绿茵足球数据中心打开 **「踢你妈 KYM」**——集齐五大联赛全景赛程、懂球帝官方视频流与数据大厅、球星评分与热评墙、**阿伟罗千球执念 / 曼联换帅日历 / 热刺空奖杯柜 / 切尔西超载大巴**整活宇宙、**1:1 纯本地离线「足一把」三合一 + 踢你妈原创三款小游戏**、欧冠多屏监控墙、9 套豪门主题皮肤、老板键伪装与高清战犯海报生成器；如需查盘与量化分析，可在右上角设置中按需开启 **「赌你妈 PRO」** 模块。
 
 </div>
@@ -49,17 +49,22 @@
   <img src="docs/screenshots/10-utd-manager-curse.jpg" width="49%" alt="曼联今天换帅了吗" />
 </p>
 
-### 3. 全新球员评分热评榜 & 懂球帝全量数据大厅
-- **赛后球员评分**：广播级卡片布局、MVP 金冠标识、本地星级打分、技术分/球迷分双维展示、分布直方图与高赞神评直达。
-- **数据大厅 & 俱乐部/球员全景档案**：全球身价榜 / FIFA 国家队 / 欧足联俱乐部系数 / 历史殿堂、球员完整荣誉墙与身价走势曲线、双球员同屏全景 PK、官方 4K/HD HTML5 原生视频播放器（支持倍速与画中画）。
+### 3. 全新球员评分热评榜、宽屏懂球帝实况评论区 & 广播级放大首发球场
+- **1240px 双栏赛后评论区**：1:1 复刻懂球帝 App 实况——支持**评论热图/梗图（顶层灯箱缩放）**、**语音评论原声播放 + 官方转文字**、**134 枚懂球帝官方表情与表态贴纸**、**楼中楼「全部回复」详情页（默认/最新/最热排序）**、主队徽章勋章与 IP 属地，且自动屏蔽评论区广告。
+- **广播级放大首发球场 & 数据大厅**：`本场阵容 / 上场首发` 居中超大战术球场（完整球员姓名 + 实时评分徽章），全球身价榜 / FIFA / UEFA 排名、球员完整荣誉墙与身价曲线、双球员全景 PK、官方 4K/HD HTML5 原生视频播放器。
 
 <p align="center">
-  <img src="docs/screenshots/11-ratings-board.jpg" width="49%" alt="赛后球员评分与热评" />
-  <img src="docs/screenshots/12-data-hall.jpg" width="49%" alt="懂球帝世界榜与数据大厅" />
+  <img src="docs/screenshots/18-ratings-comments-v3.jpg" width="49%" alt="宽屏双栏懂球帝赛后评论区（含热图、语音转文字与贴纸）" />
+  <img src="docs/screenshots/19-ratings-replies-v3.jpg" width="49%" alt="懂球帝楼中楼全部回复详情页" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/05-club-detail.jpg" width="49%" alt="俱乐部全景档案" />
+  <img src="docs/screenshots/20-lineup-pitch-xl.jpg" width="49%" alt="放大版广播级首发虚拟球场与实时评分" />
+  <img src="docs/screenshots/11-ratings-board.jpg" width="49%" alt="赛后球员评分热评卡片" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/12-data-hall.jpg" width="49%" alt="懂球帝世界榜与数据大厅" />
   <img src="docs/screenshots/06-player-profile.jpg" width="49%" alt="球员六维档案" />
 </p>
 
@@ -89,7 +94,7 @@
 
 ---
 
-## ✨ v0.3.0 核心特性一览
+## ✨ v0.3.1 核心特性一览
 
 | 模块 | 亮点功能 |
 | --- | --- |
@@ -97,7 +102,7 @@
 | **全量懂球帝数据** | 赛事中心、积分榜、数据大厅（世界身价/FIFA/UEFA 系数/历史殿堂）、赛后评分与神评、完整球员荣誉墙与身价曲线、双球员全景 PK、文章热评与高清大图灯箱、官方原画视频原生播放器 |
 | **整活宇宙专题** | 阿伟罗千球执念（991/1000 + 动态呼吸立绘 + 飘屏转场）、曼联换帅机械翻页生存日历（支持改日期）、热刺空奖杯柜计时器、切尔西实时大巴超载点名站 |
 | **纯本地离线游戏厅** | 1:1 离线融合「足一把」「看转会猜球员」「绿茵生涯模拟器」+ 原创「看身价猜人」「看神评猜人」「盲盒十连抽 4-3-3 梦幻阵容」，支持 Rust 一键热更新本地词库 |
-| **桌面黑科技 & AI** | `Ctrl+Shift+B` VS Code 老板键、欧冠 4/6 屏多赛监控墙、9 套豪门配色皮肤、Web Audio 球场/雨声氛围音、1080×1350 高清海报导出、DeepSeek 多人格解说 + TTS 语音播报、免费赔率异动雷达、个人档案与成就勋章 |
+| **桌面黑科技 & 自更新** | **启动自动推送新版本 + 国内多镜像进度条下载 + SHA-256 校验静默升级重启**、`Ctrl+Shift+B` VS Code 老板键、欧冠 4/6 屏多赛监控墙、9 套豪门配色皮肤、Web Audio 球场/雨声氛围音、1080×1350 高清海报导出、DeepSeek 多人格解说 + TTS 语音播报、免费赔率异动雷达、个人档案与成就勋章 |
 | **赌你妈 PRO（可选）** | 默认关闭保持纯粹足球模式，可在设置中一键启用；涵盖 11 大球种滚球/今日/早盘、泊松与欧亚转换模型、M 串 N 打串计算器、本地模拟记账本与 DeepSeek AI 盘口研报 |
 
 ---
@@ -106,9 +111,9 @@
 
 前往本仓库的 **[Releases](https://github.com/AbstractLife6657/KickYoMama/releases/latest)** 页面下载最新 Windows 安装包：
 
-1. 下载 `KYM-Setup-v0.3.0-x64.exe`（约 **30.7 MB**，单文件独立安装包）
+1. 下载 `KYM-Setup-v0.3.1-x64.exe`（约 **31.4 MB**，单文件独立安装包）
 2. 双击运行中文安装向导，支持免管理员权限安装、桌面快捷方式、开机自启（可选）与完整卸载
-3. 默认仅展示「踢你妈」足球中心；如需「赌你妈 PRO」实盘分析，点击右上角齿轮设置开关即可启用
+3. **一次安装，后续全自动推送更新**：v0.3.1 起内置在线更新器，以后发布新版本打开软件即可收到弹窗推送，点击「立即下载并更新」自动高速下载、校验并静默重启升级，无需再次手动前往 GitHub 下载
 
 > **运行环境要求**：Windows 10 / Windows 11（64 位），系统需具备 Microsoft Edge WebView2 运行时（Windows 11 与新版 Windows 10 已预装）。
 

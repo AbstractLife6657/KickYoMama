@@ -1,0 +1,13 @@
+{
+  "version": "0.3.1",
+  "pubDate": "2026-12-27",
+  "title": "踢你妈 KYM v0.3.1 · 懂球帝全生态赛后评论区 × 应用内一键自更新 × 放大首发球场",
+  "notes": "### 🚀 应用内在线推送与静默自更新\n- 打开软件自动静默检测新版本，内置 jsDelivr / 国内镜像多源测速，无需手动去 GitHub 下载\n- 支持软件内实时进度条下载、SHA-256 完整性校验、静默覆盖安装并自动重启（完整保留本地设置与战绩）\n\n### 💬 赛后评论区 1:1 补齐懂球帝 App 实况生态\n- 重构为 1240px 宽屏双栏工作台（左栏立绘/分色星级分布/数据热力图，右栏独立评论流，支持顶栏一键切换球员）\n- 完整支持评论热图/梗图 + 顶层高清灯箱、语音评论原声播放 + 官方转文字、134 枚懂球帝官方表情与表态贴纸合图\n- 新增楼中楼「全部回复」详情页（默认/最新/最热排序 + 引用回复 + 分页），自动屏蔽评论区广告并修复 1 星显示\n\n### ⚽ 细节打磨\n- **曼联换帅生存日历**：升级为三位数机械翻页（`039 → 100+` 无缝翻页零割裂）\n- **本场阵容 / 上场首发**：虚拟球场大幅放大至 590×780 广播级比例，球员姓名完整无截断并附实时评分徽章",
+  "sha256": "2a86bac2656d0e55d7cb3f832db2904580e72a173eebc430618ac6b36a860e88",
+  "sizeBytes": 32881423,
+  "urls": [
+    "https://gh-proxy.com/https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.1/KYM-Setup-v0.3.1-x64.exe",
+    "https://ghfast.top/https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.1/KYM-Setup-v0.3.1-x64.exe",
+    "https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.1/KYM-Setup-v0.3.1-x64.exe"
+  ]
+}

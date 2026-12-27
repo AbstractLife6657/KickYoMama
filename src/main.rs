@@ -1440,84 +1440,459 @@ async fn dqd_fans(id: String, tab: u8) -> Result<Value, String> {
     }).await.map_err(|_| "评分加载失败")?
 }
 
+struct DqdCommentUser {
+    name: String,
+    avatar: String,
+    bio: String,
+    is_ad: bool,
+    is_owner: bool,
+    name_color: String,
+    pendants: Vec<Value>,
+}
+
+fn dqd_str_id(v: Option<&Value>) -> String {
+    v.and_then(|x| {
+        x.as_str()
+            .map(|s| s.to_string())
+            .or_else(|| x.as_i64().map(|n| n.to_string()))
+            .or_else(|| x.as_u64().map(|n| n.to_string()))
+    })
+    .unwrap_or_default()
+}
+
+fn dqd_u64(v: Option<&Value>) -> u64 {
+    v.and_then(|x| {
+        x.as_u64()
+            .or_else(|| x.as_i64().filter(|&n| n >= 0).map(|n| n as u64))
+            .or_else(|| x.as_str().and_then(|s| s.trim().parse::<u64>().ok()))
+    })
+    .unwrap_or(0)
+}
+
+fn parse_dqd_comment_users(data: &Value) -> HashMap<String, DqdCommentUser> {
+    let mut users = HashMap::new();
+    let Some(arr) = data.get("user_list").and_then(|v| v.as_array()) else {
+        return users;
+    };
+    for u in arr {
+        let uid = dqd_str_id(u.get("id"));
+        if uid.is_empty() {
+            continue;
+        }
+        let role = u.get("role").and_then(|v| v.as_str()).unwrap_or("");
+        let is_ad = role == "ad_dplus" || uid == "999999998";
+        let name = u
+            .get("username")
+            .and_then(|v| v.as_str())
+            .unwrap_or("懂球帝球迷")
+            .to_string();
+        let avatar = u
+            .get("avatar")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let bio = u
+            .get("identintro")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let is_owner = u.get("is_owner").and_then(|v| v.as_bool()).unwrap_or(false)
+            || dqd_u64(u.get("is_owner")) > 0;
+        let name_color = u
+            .get("user_name_color")
+            .and_then(|v| v.as_array())
+            .and_then(|a| a.first())
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let mut pendants: Vec<Value> = Vec::new();
+        let mut seen_urls: Vec<String> = Vec::new();
+        {
+            let mut push_p = |url: &str, title: &str| {
+                let clean = url.trim();
+                if clean.is_empty() || !clean.starts_with("http") || seen_urls.iter().any(|x| x == clean) || pendants.len() >= 3 {
+                    return;
+                }
+                seen_urls.push(clean.to_string());
+                pendants.push(json!({ "url": clean, "title": title.trim() }));
+            };
+            for key in ["newpendant", "pendant"] {
+                if let Some(pa) = u.get(key).and_then(|v| v.as_array()) {
+                    for p in pa {
+                        let pu = p.get("url").and_then(|v| v.as_str()).unwrap_or("");
+                        let pt = p.get("title").and_then(|v| v.as_str()).unwrap_or("");
+                        push_p(pu, pt);
+                    }
+                }
+            }
+        }
+        if pendants.is_empty() {
+            if let Some(ti) = u.get("team_icon").and_then(|v| v.as_str()) {
+                let clean = ti.trim();
+                if clean.starts_with("http") {
+                    pendants.push(json!({ "url": clean, "title": "" }));
+                }
+            }
+        }
+        users.insert(
+            uid,
+            DqdCommentUser {
+                name,
+                avatar,
+                bio,
+                is_ad,
+                is_owner,
+                name_color,
+                pendants,
+            },
+        );
+    }
+    users
+}
+
+fn parse_dqd_comment_item(
+    c: &Value,
+    users: &HashMap<String, DqdCommentUser>,
+    scores: Option<&serde_json::Map<String, Value>>,
+) -> Option<Value> {
+    let uid = dqd_str_id(c.get("user_id"));
+    let u = users.get(&uid);
+    if u.map(|x| x.is_ad).unwrap_or(false) || uid == "999999998" {
+        return None;
+    }
+    let content = c
+        .get("content")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim();
+
+    let attachments: Vec<Value> = c
+        .get("attachments")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|a| {
+                    let url = a.get("url").and_then(|v| v.as_str()).unwrap_or("").trim();
+                    let thumb = a.get("thumb").and_then(|v| v.as_str()).unwrap_or("").trim();
+                    if url.is_empty() && thumb.is_empty() {
+                        return None;
+                    }
+                    let full = if url.is_empty() { thumb } else { url };
+                    let preview = if thumb.is_empty() { full } else { thumb };
+                    Some(json!({
+                        "url": full,
+                        "thumb": preview,
+                        "width": dqd_u64(a.get("width")),
+                        "height": dqd_u64(a.get("height")),
+                        "mime": a.get("mime").and_then(|v| v.as_str()).unwrap_or("")
+                    }))
+                })
+                .take(6)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let audio = c
+        .get("audio_info")
+        .and_then(|v| v.as_array())
+        .and_then(|a| a.first())
+        .and_then(|a| {
+            let url = a.get("url").and_then(|v| v.as_str()).unwrap_or("").trim();
+            if url.is_empty() {
+                return None;
+            }
+            Some(json!({
+                "url": url,
+                "duration": dqd_u64(a.get("duration")),
+                "text": a.get("text").and_then(|v| v.as_str()).unwrap_or("").trim()
+            }))
+        });
+
+    if content.is_empty() && attachments.is_empty() && audio.is_none() {
+        return None;
+    }
+
+    let statements: Vec<Value> = c
+        .get("comment_statement_list")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|s| {
+                    let key = s.get("key").and_then(|v| v.as_str()).unwrap_or("").trim();
+                    let count = dqd_u64(s.get("count"));
+                    if key.is_empty() || count == 0 {
+                        return None;
+                    }
+                    Some(json!({ "key": key, "count": count }))
+                })
+                .take(6)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let quote = c.get("quote").and_then(|q| {
+        if !q.is_object() {
+            return None;
+        }
+        let qid = dqd_str_id(q.get("id"));
+        let quid = dqd_str_id(q.get("user_id"));
+        let qname = users
+            .get(&quid)
+            .map(|x| x.name.as_str())
+            .unwrap_or("球迷");
+        let qtext = q
+            .get("content")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim();
+        let qatt = q
+            .get("attachments")
+            .and_then(|v| v.as_array())
+            .map(|a| a.len())
+            .unwrap_or(0);
+        let qaud = q
+            .get("audio_info")
+            .and_then(|v| v.as_array())
+            .and_then(|a| a.first())
+            .and_then(|a| a.get("text"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim();
+        let display = if !qtext.is_empty() {
+            qtext.to_string()
+        } else if !qaud.is_empty() {
+            format!("[语音] {qaud}")
+        } else if qatt > 0 {
+            "[图片]".to_string()
+        } else {
+            return None;
+        };
+        Some(json!({
+            "id": qid,
+            "user": qname,
+            "content": display
+        }))
+    });
+
+    let star = scores
+        .and_then(|m| m.get(&uid))
+        .map(|v| dqd_u64(Some(v)))
+        .unwrap_or(0);
+    let likes = dqd_u64(c.get("up_count").or_else(|| c.get("up")));
+    let replies = dqd_u64(c.get("reply_total"));
+    let cid = dqd_str_id(c.get("id"));
+    let created = c.get("created_at").and_then(|v| v.as_str()).unwrap_or("");
+    let iptext = c
+        .get("iptext")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim();
+    let status = c
+        .get("match_status")
+        .and_then(|v| v.get("text"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let god = dqd_u64(c.get("god_comment")) > 0;
+
+    Some(json!({
+        "id": cid,
+        "user_id": uid,
+        "content": content,
+        "likes": likes,
+        "replies": replies,
+        "time": created,
+        "iptext": iptext,
+        "status": status,
+        "user": u.map(|x| x.name.as_str()).unwrap_or("球迷"),
+        "avatar": u.map(|x| x.avatar.as_str()).unwrap_or(""),
+        "bio": u.map(|x| x.bio.as_str()).unwrap_or(""),
+        "is_owner": u.map(|x| x.is_owner).unwrap_or(false),
+        "name_color": u.map(|x| x.name_color.as_str()).unwrap_or(""),
+        "pendants": u.map(|x| x.pendants.clone()).unwrap_or_default(),
+        "star": star,
+        "god": god,
+        "attachments": attachments,
+        "audio": audio,
+        "statements": statements,
+        "quote": quote
+    }))
+}
+
+fn extract_dqd_next_cursor(data: &Value) -> Value {
+    let Some(next_url) = data.get("next").and_then(|v| v.as_str()) else {
+        return Value::Null;
+    };
+    let Some(q) = next_url.split('?').nth(1) else {
+        return Value::Null;
+    };
+    let mut next_val = String::new();
+    let mut pn_val: u32 = 1;
+    for pair in q.split('&') {
+        let mut it = pair.splitn(2, '=');
+        let k = it.next().unwrap_or("");
+        let v = it.next().unwrap_or("");
+        if k == "next" && v.bytes().all(|b| b.is_ascii_digit()) {
+            next_val = v.to_string();
+        } else if k == "pn" {
+            if let Ok(n) = v.parse::<u32>() {
+                pn_val = n;
+            }
+        }
+    }
+    if next_val.is_empty() {
+        Value::Null
+    } else {
+        json!({ "next": next_val, "pn": pn_val })
+    }
+}
+
 #[tauri::command]
-async fn dqd_fan_comments(score_id: String) -> Result<Value, String> {
+async fn dqd_fan_comments(
+    score_id: String,
+    next: Option<String>,
+    pn: Option<u32>,
+    sort: Option<String>,
+) -> Result<Value, String> {
     let sid = score_id.trim().to_string();
     if sid.is_empty() || sid.len() > 20 || !sid.bytes().all(|b| b.is_ascii_digit()) {
         return Err("评分条目 ID 无效".into());
     }
-    let url = format!("https://api.dongqiudi.com/v2/playerscore/{sid}/comment");
+    let mut url = format!("https://api.dongqiudi.com/v2/playerscore/{sid}/comment?version=860&platform=android&app=dqd");
+    if let Some(s) = sort.as_deref() {
+        if matches!(s, "down" | "up" | "hot") {
+            url.push_str(&format!("&sort={s}"));
+        }
+    }
+    if let Some(nx) = next.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if nx.len() <= 24 && nx.bytes().all(|b| b.is_ascii_digit()) {
+            url.push_str(&format!("&next={nx}&pn={}", pn.unwrap_or(1)));
+        }
+    }
     tauri::async_runtime::spawn_blocking(move || {
-        let body = dqd_fetch_cached(&url, 90)?;
+        let body = dqd_fetch_cached(&url, 60)?;
         let value: Value = serde_json::from_str(&body).map_err(|_| "球评格式异常")?;
         let data = value.get("data").ok_or("暂无球评数据")?;
-        let mut users: HashMap<String, (String, String)> = HashMap::new();
-        if let Some(arr) = data.get("user_list").and_then(|v| v.as_array()) {
-            for u in arr {
-                let uid = u.get("id").and_then(|v| v.as_str().map(|s| s.to_string()).or_else(|| v.as_i64().map(|n| n.to_string()))).unwrap_or_default();
-                if uid.is_empty() { continue; }
-                let uname = u.get("username").and_then(|v| v.as_str()).unwrap_or("懂球帝球迷").to_string();
-                let avatar = u.get("avatar").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                users.insert(uid, (uname, avatar));
-            }
-        }
+        let users = parse_dqd_comment_users(data);
         let scores = data.get("user_score_list").and_then(|v| v.as_object());
         let map_list = |key: &str, cap: usize| -> Vec<Value> {
             data.get(key)
                 .and_then(|v| v.as_array())
                 .map(|arr| {
                     arr.iter()
-                        .filter_map(|c| {
-                            let content = c.get("content").and_then(|v| v.as_str()).unwrap_or("").trim();
-                            if content.is_empty() { return None; }
-                            let uid = c.get("user_id").and_then(|v| v.as_str().map(|s| s.to_string()).or_else(|| v.as_i64().map(|n| n.to_string()))).unwrap_or_default();
-                            let (uname, avatar) = users.get(&uid).cloned().unwrap_or_else(|| ("球迷".to_string(), String::new()));
-                            let star = scores.and_then(|m| m.get(&uid)).and_then(|v| v.as_u64()).unwrap_or(0);
-                            let likes = c.get("up_count").and_then(|v| v.as_u64())
-                                .or_else(|| c.get("up").and_then(|v| v.as_str()).and_then(|s| s.parse::<u64>().ok()))
-                                .or_else(|| c.get("up").and_then(|v| v.as_u64()))
-                                .unwrap_or(0);
-                            let replies = c.get("reply_total").and_then(|v| v.as_str()).and_then(|s| s.parse::<u64>().ok())
-                                .or_else(|| c.get("reply_total").and_then(|v| v.as_u64()))
-                                .unwrap_or(0);
-                            let cid = c.get("id").and_then(|v| v.as_str().map(|s| s.to_string()).or_else(|| v.as_i64().map(|n| n.to_string()))).unwrap_or_default();
-                            let created = c.get("created_at").and_then(|v| v.as_str()).unwrap_or("");
-                            let status = c.get("match_status").and_then(|v| v.get("text")).and_then(|v| v.as_str()).unwrap_or("");
-                            let god = c.get("god_comment").and_then(|v| v.as_u64()).unwrap_or(0) > 0;
-                            Some(json!({
-                                "id": cid,
-                                "content": content,
-                                "likes": likes,
-                                "replies": replies,
-                                "time": created,
-                                "status": status,
-                                "user": uname,
-                                "avatar": avatar,
-                                "star": star,
-                                "god": god
-                            }))
-                        })
+                        .filter_map(|c| parse_dqd_comment_item(c, &users, scores))
                         .take(cap)
                         .collect()
                 })
                 .unwrap_or_default()
         };
-        let hot = map_list("recommend_list", 12);
-        let latest = map_list("comment_list", 15);
+        let hot = map_list("recommend_list", 25);
+        let latest = map_list("comment_list", 30);
         let top = hot.first().or_else(|| latest.first());
         let top_likes = top.and_then(|x| x.get("likes")).and_then(|v| v.as_u64());
-        let top_comment = top.and_then(|x| x.get("content")).and_then(|v| v.as_str()).unwrap_or("");
-        let total = data.get("comment_total").and_then(|v| v.as_u64())
-            .or_else(|| data.get("comment_total").and_then(|v| v.as_str()).and_then(|s| s.parse::<u64>().ok()))
-            .unwrap_or(0);
+        let top_comment = top
+            .map(|x| {
+                let txt = x.get("content").and_then(|v| v.as_str()).unwrap_or("").trim();
+                if !txt.is_empty() {
+                    return txt.to_string();
+                }
+                if let Some(aud) = x.get("audio").filter(|v| v.is_object()) {
+                    let dur = dqd_u64(aud.get("duration"));
+                    let tr = aud.get("text").and_then(|v| v.as_str()).unwrap_or("").trim();
+                    if !tr.is_empty() {
+                        return format!("🎙️ {dur}\" {tr}");
+                    }
+                    return format!("🎙️ 语音热评 {dur}\"");
+                }
+                if x.get("attachments").and_then(|v| v.as_array()).map(|a| !a.is_empty()).unwrap_or(false) {
+                    return "🖼️ [热图评论] 点击查看原图与全部回复".to_string();
+                }
+                String::new()
+            })
+            .unwrap_or_default();
+        let top_thumb = top
+            .and_then(|x| x.get("attachments"))
+            .and_then(|v| v.as_array())
+            .and_then(|a| a.first())
+            .and_then(|a| a.get("thumb"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let total = dqd_u64(data.get("comment_total"));
+        let next_cursor = extract_dqd_next_cursor(data);
         Ok(json!({
             "total": total,
             "top_likes": top_likes,
             "top_comment": top_comment,
+            "top_thumb": top_thumb,
             "hot": hot,
-            "latest": latest
+            "latest": latest,
+            "next_cursor": next_cursor
         }))
     }).await.map_err(|_| "球评加载失败")?
+}
+
+#[tauri::command]
+async fn dqd_comment_replies(
+    comment_id: String,
+    sort: Option<String>,
+    next: Option<String>,
+    pn: Option<u32>,
+) -> Result<Value, String> {
+    let cid = comment_id.trim().to_string();
+    if cid.is_empty() || cid.len() > 20 || !cid.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("评论 ID 无效".into());
+    }
+    let sort_key = match sort.as_deref() {
+        Some("down") => "down",
+        Some("hot") => "hot",
+        _ => "up",
+    };
+    let mut url = format!(
+        "https://api.dongqiudi.com/v2/comment/{cid}/replies?version=860&platform=android&sort={sort_key}"
+    );
+    if let Some(nx) = next.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if nx.len() <= 24 && nx.bytes().all(|b| b.is_ascii_digit()) {
+            url.push_str(&format!("&next={nx}&pn={}", pn.unwrap_or(1)));
+        }
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let body = dqd_fetch_cached(&url, 45)?;
+        let value: Value = serde_json::from_str(&body).map_err(|_| "回复列表格式异常")?;
+        let data = value.get("data").ok_or("暂无回复数据")?;
+        let users = parse_dqd_comment_users(data);
+        let scores = data.get("user_score_list").and_then(|v| v.as_object());
+        let parent = data
+            .get("comment_info")
+            .and_then(|c| parse_dqd_comment_item(c, &users, scores));
+        let replies: Vec<Value> = data
+            .get("reply_list")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|c| parse_dqd_comment_item(c, &users, scores))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let total = dqd_u64(data.get("comment_total"));
+        let next_cursor = extract_dqd_next_cursor(data);
+        let sort_options = data.get("sort").cloned().unwrap_or_else(|| {
+            json!([
+                {"key": "up", "value": "默认排序"},
+                {"key": "down", "value": "查看最新"},
+                {"key": "hot", "value": "查看最热"}
+            ])
+        });
+        Ok(json!({
+            "parent": parent,
+            "total": total,
+            "sort": sort_key,
+            "sort_options": sort_options,
+            "replies": replies,
+            "next_cursor": next_cursor
+        }))
+    })
+    .await
+    .map_err(|_| "回复加载失败")?
 }
 
 #[tauri::command]
@@ -2632,6 +3007,462 @@ fn pip_start_drag(app: tauri::AppHandle) {
     }
 }
 
+// ---------------------------------------------------------------- 应用内在线自更新 (多镜像测速 + SHA-256 校验 + Inno 静默重启升级)
+
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+const GH_REPO: &str = "AbstractLife6657/KickYoMama";
+
+fn parse_semver_tuple(v: &str) -> (u64, u64, u64) {
+    let clean = v.trim().trim_start_matches(['v', 'V']);
+    let base = clean.split(['-', '+']).next().unwrap_or("");
+    let mut parts = base.split('.').map(|s| s.parse::<u64>().unwrap_or(0));
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
+}
+
+fn is_newer_version(latest: &str, current: &str) -> bool {
+    parse_semver_tuple(latest) > parse_semver_tuple(current)
+}
+
+fn sanitize_mirror_prefix(raw: Option<String>) -> Option<String> {
+    let s = raw?.trim().trim_end_matches('/').to_string();
+    if s.is_empty() || s.len() > 160 {
+        return None;
+    }
+    let parsed: tauri::Url = s.parse().ok()?;
+    if parsed.scheme() != "https" || parsed.host_str().is_none() {
+        return None;
+    }
+    Some(s)
+}
+
+fn allowed_update_url(url: &str, custom_mirror: Option<&str>) -> bool {
+    let Ok(parsed) = url.parse::<tauri::Url>() else {
+        return false;
+    };
+    if parsed.scheme() != "https" {
+        return false;
+    }
+    let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
+    if let Some(cm) = custom_mirror {
+        if let Ok(cp) = cm.parse::<tauri::Url>() {
+            if cp.host_str().unwrap_or("").to_ascii_lowercase() == host {
+                return true;
+            }
+        }
+    }
+    matches!(
+        host.as_str(),
+        "github.com"
+            | "objects.githubusercontent.com"
+            | "release-assets.githubusercontent.com"
+            | "raw.githubusercontent.com"
+            | "api.github.com"
+            | "cdn.jsdelivr.net"
+            | "fastly.jsdelivr.net"
+            | "gh-proxy.com"
+            | "ghfast.top"
+            | "mirror.ghproxy.com"
+            | "gitee.com"
+            | "gitcode.com"
+    )
+}
+
+fn host_label(url: &str) -> String {
+    url.parse::<tauri::Url>()
+        .ok()
+        .and_then(|u| u.host_str().map(|s| s.to_string()))
+        .unwrap_or_else(|| "mirror".to_string())
+}
+
+fn curl_fetch_text(url: &str, connect_s: &str, max_s: &str) -> Result<String, String> {
+    let o = Command::new(curl_exe()?)
+        .creation_flags(0x08000000)
+        .args([
+            "-sSLf",
+            "--connect-timeout",
+            connect_s,
+            "--max-time",
+            max_s,
+            "-H",
+            &format!("User-Agent: KickYoMama/{APP_VERSION}"),
+            "-H",
+            "Accept: application/json",
+            url,
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .map_err(|e| format!("网络请求失败: {e}"))?;
+    if !o.status.success() {
+        return Err(format!("HTTP 请求失败 ({})", host_label(url)));
+    }
+    String::from_utf8(o.stdout).map_err(|_| "响应不是有效 UTF-8".to_string())
+}
+
+fn sha256_file_certutil(path: &std::path::Path) -> Result<String, String> {
+    let o = Command::new("certutil")
+        .creation_flags(0x08000000)
+        .args(["-hashfile", &path.to_string_lossy(), "SHA256"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .map_err(|e| format!("无法调用 certutil 校验: {e}"))?;
+    if !o.status.success() {
+        return Err("SHA-256 校验命令执行失败".into());
+    }
+    let out = String::from_utf8_lossy(&o.stdout);
+    for line in out.lines() {
+        let trimmed: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+        if trimmed.len() == 64 && trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Ok(trimmed.to_ascii_lowercase());
+        }
+    }
+    Err("未能解析安装包 SHA-256".into())
+}
+
+#[tauri::command]
+fn get_app_version() -> String {
+    APP_VERSION.to_string()
+}
+
+#[tauri::command]
+async fn check_app_update(custom_mirror: Option<String>) -> Result<Value, String> {
+    let mirror = sanitize_mirror_prefix(custom_mirror);
+    tauri::async_runtime::spawn_blocking(move || {
+        let raw_manifest = format!("https://raw.githubusercontent.com/{GH_REPO}/main/update.json");
+        let mut candidates: Vec<(&str, String)> = Vec::new();
+        if let Some(ref m) = mirror {
+            candidates.push(("自定义镜像", format!("{m}/{raw_manifest}")));
+        }
+        candidates.push((
+            "jsDelivr CDN",
+            format!("https://cdn.jsdelivr.net/gh/{GH_REPO}@main/update.json"),
+        ));
+        candidates.push((
+            "Fastly CDN",
+            format!("https://fastly.jsdelivr.net/gh/{GH_REPO}@main/update.json"),
+        ));
+        candidates.push(("gh-proxy", format!("https://gh-proxy.com/{raw_manifest}")));
+        candidates.push(("GitHub Raw", raw_manifest));
+
+        for (label, url) in candidates {
+            if let Ok(txt) = curl_fetch_text(&url, "5", "9") {
+                if let Ok(v) = serde_json::from_str::<Value>(&txt) {
+                    let latest = v
+                        .get("version")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .trim_start_matches(['v', 'V']);
+                    if !latest.is_empty() {
+                        let urls: Vec<String> = v
+                            .get("urls")
+                            .and_then(|x| x.as_array())
+                            .map(|arr| {
+                                arr.iter()
+                                    .filter_map(|x| x.as_str().map(|s| s.trim().to_string()))
+                                    .filter(|s| s.starts_with("https://"))
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        return Ok(json!({
+                            "currentVersion": APP_VERSION,
+                            "latestVersion": latest,
+                            "hasUpdate": is_newer_version(latest, APP_VERSION),
+                            "title": v.get("title").and_then(|x| x.as_str()).unwrap_or(""),
+                            "pubDate": v.get("pubDate").and_then(|x| x.as_str()).unwrap_or(""),
+                            "notes": v.get("notes").and_then(|x| x.as_str()).unwrap_or(""),
+                            "sha256": v.get("sha256").and_then(|x| x.as_str()).unwrap_or(""),
+                            "sizeBytes": v.get("sizeBytes").and_then(|x| x.as_u64()).unwrap_or(0),
+                            "urls": urls,
+                            "source": label,
+                            "releaseUrl": format!("https://github.com/{GH_REPO}/releases/latest")
+                        }));
+                    }
+                }
+            }
+        }
+
+        // Fallback: direct GitHub Releases API
+        let api_url = format!("https://api.github.com/repos/{GH_REPO}/releases/latest");
+        let txt = curl_fetch_text(&api_url, "6", "12")
+            .map_err(|_| "所有更新检测节点暂时不可达，请检查网络或配置加速镜像".to_string())?;
+        let rel: Value = serde_json::from_str(&txt).map_err(|_| "GitHub Release JSON 解析失败")?;
+        let tag = rel
+            .get("tag_name")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .trim()
+            .trim_start_matches(['v', 'V']);
+        if tag.is_empty() {
+            return Err("未找到有效发布版本号".into());
+        }
+        let asset = rel
+            .get("assets")
+            .and_then(|x| x.as_array())
+            .and_then(|arr| {
+                arr.iter().find(|a| {
+                    a.get("name")
+                        .and_then(|n| n.as_str())
+                        .map(|n| n.to_ascii_lowercase().ends_with(".exe"))
+                        .unwrap_or(false)
+                })
+            });
+        let direct = asset
+            .and_then(|a| a.get("browser_download_url"))
+            .and_then(|u| u.as_str())
+            .unwrap_or("");
+        let size_bytes = asset
+            .and_then(|a| a.get("size"))
+            .and_then(|s| s.as_u64())
+            .unwrap_or(0);
+        let mut urls = Vec::new();
+        if !direct.is_empty() {
+            urls.push(format!("https://gh-proxy.com/{direct}"));
+            urls.push(format!("https://ghfast.top/{direct}"));
+            urls.push(direct.to_string());
+        }
+        Ok(json!({
+            "currentVersion": APP_VERSION,
+            "latestVersion": tag,
+            "hasUpdate": is_newer_version(tag, APP_VERSION),
+            "title": rel.get("name").and_then(|x| x.as_str()).unwrap_or(""),
+            "pubDate": rel.get("published_at").and_then(|x| x.as_str()).unwrap_or("").get(..10).unwrap_or(""),
+            "notes": rel.get("body").and_then(|x| x.as_str()).unwrap_or(""),
+            "sha256": "",
+            "sizeBytes": size_bytes,
+            "urls": urls,
+            "source": "GitHub API",
+            "releaseUrl": rel.get("html_url").and_then(|x| x.as_str()).unwrap_or("")
+        }))
+    })
+    .await
+    .map_err(|_| "更新检查任务中断".to_string())?
+}
+
+#[tauri::command]
+async fn download_app_update(
+    app: tauri::AppHandle,
+    urls: Vec<String>,
+    version: String,
+    expected_sha256: Option<String>,
+    expected_size: Option<u64>,
+    custom_mirror: Option<String>,
+) -> Result<Value, String> {
+    let ver = version.trim().trim_start_matches(['v', 'V']).to_string();
+    if ver.is_empty()
+        || ver.len() > 24
+        || !ver.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+    {
+        return Err("无效的版本号".into());
+    }
+    let mirror = sanitize_mirror_prefix(custom_mirror);
+    let expected_sha = expected_sha256
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()));
+    let exp_total = expected_size.unwrap_or(0);
+
+    let mut queue: Vec<String> = Vec::new();
+    let direct_gh = urls
+        .iter()
+        .find(|u| u.starts_with("https://github.com/"))
+        .cloned()
+        .unwrap_or_else(|| {
+            format!("https://github.com/{GH_REPO}/releases/download/v{ver}/KYM-Setup-v{ver}-x64.exe")
+        });
+    if let Some(ref m) = mirror {
+        queue.push(format!("{m}/{direct_gh}"));
+    }
+    for u in urls {
+        if allowed_update_url(&u, mirror.as_deref()) && !queue.contains(&u) {
+            queue.push(u);
+        }
+    }
+    for fallback in [
+        format!("https://gh-proxy.com/{direct_gh}"),
+        format!("https://ghfast.top/{direct_gh}"),
+        direct_gh,
+    ] {
+        if allowed_update_url(&fallback, mirror.as_deref()) && !queue.contains(&fallback) {
+            queue.push(fallback);
+        }
+    }
+    if queue.is_empty() {
+        return Err("没有可用的更新包下载地址".into());
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let upd_dir = std::env::temp_dir().join("kym-updater");
+        std::fs::create_dir_all(&upd_dir).map_err(|e| format!("无法创建临时目录: {e}"))?;
+        let final_path = upd_dir.join(format!("KYM-Setup-v{ver}-x64.exe"));
+        let part_path = upd_dir.join(format!("KYM-Setup-v{ver}-x64.exe.part"));
+        let curl = curl_exe()?;
+
+        let mut last_err = String::from("下载失败");
+        for (idx, url) in queue.iter().enumerate() {
+            let mhost = host_label(url);
+            if idx > 0 {
+                let _ = app.emit(
+                    "kym-update-progress",
+                    json!({ "stage": "switching", "downloaded": 0, "total": exp_total, "percent": 0, "speedBps": 0, "mirror": mhost }),
+                );
+            }
+            let _ = std::fs::remove_file(&part_path);
+            let done_flag = Arc::new(AtomicBool::new(false));
+            let watch_flag = done_flag.clone();
+            let watch_path = part_path.clone();
+            let watch_app = app.clone();
+            let watch_host = mhost.clone();
+            let watcher = std::thread::spawn(move || {
+                let mut prev_sz: u64 = 0;
+                let mut prev_ts = Instant::now();
+                while !watch_flag.load(Ordering::Relaxed) {
+                    std::thread::sleep(Duration::from_millis(220));
+                    if watch_flag.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let cur = std::fs::metadata(&watch_path).map(|m| m.len()).unwrap_or(0);
+                    let dt = prev_ts.elapsed().as_secs_f64().max(0.05);
+                    let spd = if cur >= prev_sz {
+                        ((cur - prev_sz) as f64 / dt) as u64
+                    } else {
+                        0
+                    };
+                    prev_sz = cur;
+                    prev_ts = Instant::now();
+                    let pct = if exp_total > 0 {
+                        ((cur as f64 / exp_total as f64) * 100.0).min(99.5)
+                    } else {
+                        0.0
+                    };
+                    let _ = watch_app.emit(
+                        "kym-update-progress",
+                        json!({
+                            "stage": "downloading",
+                            "downloaded": cur,
+                            "total": exp_total,
+                            "percent": pct,
+                            "speedBps": spd,
+                            "mirror": watch_host
+                        }),
+                    );
+                }
+            });
+
+            let status = Command::new(&curl)
+                .creation_flags(0x08000000)
+                .args([
+                    "-fL",
+                    "--silent",
+                    "--show-error",
+                    "--connect-timeout",
+                    "10",
+                    "--max-time",
+                    "600",
+                    "-H",
+                    &format!("User-Agent: KickYoMama/{APP_VERSION}"),
+                    "-o",
+                    &part_path.to_string_lossy(),
+                    url,
+                ])
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .output();
+            done_flag.store(true, Ordering::Relaxed);
+            let _ = watcher.join();
+
+            let Ok(out) = status else {
+                last_err = format!("无法启动下载进程 ({mhost})");
+                continue;
+            };
+            if !out.status.success() {
+                last_err = format!("节点 {mhost} 下载中断");
+                continue;
+            }
+            let sz = std::fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0);
+            if sz < 5 * 1024 * 1024 {
+                last_err = format!("节点 {mhost} 返回文件不完整 ({sz} B)");
+                let _ = std::fs::remove_file(&part_path);
+                continue;
+            }
+            // Verify Windows PE header ("MZ")
+            let mut magic = [0u8; 2];
+            let valid_mz = std::fs::File::open(&part_path)
+                .and_then(|mut f| f.read_exact(&mut magic))
+                .map(|_| magic == [b'M', b'Z'])
+                .unwrap_or(false);
+            if !valid_mz {
+                last_err = format!("节点 {mhost} 返回内容非有效安装包");
+                let _ = std::fs::remove_file(&part_path);
+                continue;
+            }
+
+            let _ = app.emit(
+                "kym-update-progress",
+                json!({ "stage": "verifying", "downloaded": sz, "total": sz, "percent": 100, "speedBps": 0, "mirror": mhost }),
+            );
+            let actual_sha = sha256_file_certutil(&part_path).unwrap_or_default();
+            if let Some(ref want) = expected_sha {
+                if actual_sha != *want {
+                    last_err = format!("安装包 SHA-256 校验不匹配 ({mhost})");
+                    let _ = std::fs::remove_file(&part_path);
+                    continue;
+                }
+            }
+
+            let _ = std::fs::remove_file(&final_path);
+            std::fs::rename(&part_path, &final_path)
+                .map_err(|e| format!("保存更新安装包失败: {e}"))?;
+            return Ok(json!({
+                "ok": true,
+                "path": final_path.to_string_lossy().to_string(),
+                "size": sz,
+                "sha256": actual_sha,
+                "mirror": mhost
+            }));
+        }
+        Err(last_err)
+    })
+    .await
+    .map_err(|_| "更新下载任务中断".to_string())?
+}
+
+#[tauri::command]
+fn install_app_update(app: tauri::AppHandle, installer_path: String) -> Result<Value, String> {
+    let path = PathBuf::from(installer_path.trim());
+    let expected_dir = std::env::temp_dir().join("kym-updater");
+    let canon_dir = std::fs::canonicalize(&expected_dir).map_err(|_| "更新目录不存在")?;
+    let canon_file = std::fs::canonicalize(&path).map_err(|_| "找不到已下载的安装包")?;
+    if !canon_file.starts_with(&canon_dir)
+        || canon_file
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| !e.eq_ignore_ascii_case("exe"))
+            .unwrap_or(true)
+    {
+        return Err("更新安装包路径校验失败".into());
+    }
+    Command::new(&canon_file)
+        .args([
+            "/SILENT",
+            "/CLOSEAPPLICATIONS",
+            "/RESTARTAPPLICATIONS",
+            "/NORESTART",
+        ])
+        .spawn()
+        .map_err(|e| format!("启动安装向导失败: {e}"))?;
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(350));
+        handle.exit(0);
+    });
+    Ok(json!({ "ok": true }))
+}
+
 #[tauri::command]
 fn win_show(app: tauri::AppHandle) {
     if let Some(w) = app.get_window("main") {
@@ -2709,6 +3540,7 @@ fn main() {
             dqd_pitch,
             dqd_fans,
             dqd_fan_comments,
+            dqd_comment_replies,
             dqd_match_overview,
             dqd_match_lineup,
             dqd_match_odds,
@@ -2731,6 +3563,10 @@ fn main() {
             dqd_fetch_img_b64,
             cache_manage,
             fetch_local_game_db,
+            get_app_version,
+            check_app_update,
+            download_app_update,
+            install_app_update,
             open_pip_window,
             close_pip_window,
             pip_start_drag,

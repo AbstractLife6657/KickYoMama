@@ -347,6 +347,7 @@ async function openHubSettings(){
   let sndOn=typeof DqdPro!=='undefined'?DqdPro.getGoalSoundOn():true;
   let ambOn=typeof KymStudio!=='undefined'?KymStudio.isAmbientOn():false;
   show('<div class="dp-settings-wrap">'
+    +(typeof KymUpdater!=='undefined'?KymUpdater.getSettingsCardHtml():'')
     +'<div class="dp-set-card" style="flex-direction:column;align-items:stretch;gap:6px">'
       +'<div class="row"><b>🎨 主队应援色皮肤（全局动态换肤）</b><span class="sp"></span><button type="button" class="btn-ghost" style="padding:3px 10px;font-size:11.5px" onclick="KymStudio?.openPersonalProfile()">🎖️ 我的年度档案</button></div>'
       +(typeof KymStudio!=='undefined'?KymStudio.getClubThemesHtml():'')
@@ -1809,8 +1810,19 @@ function buildPitchBoard(formation){
   return '<div class="pitch-board">'+svgLines+placeTeam(teamA,true)+placeTeam(teamB,false)+'</div>';
 }
 
-// Vertical Tactical Pitch Board (1:1 Concept Match Detail Centerpiece)
-function buildVerticalPitchBoard(homeTeam,awayTeam,labeled=false){
+// Vertical Tactical Pitch Board (Expanded Broadcast Centerpiece with Full Readable Names)
+function buildVerticalPitchBoard(homeTeam,awayTeam,labeled=true){
+  const makeDot=(p,isHome,x,y)=>{
+    let rVal=Number(p.rate);
+    let hasRate=Number.isFinite(rVal)&&rVal>0;
+    let tip='#'+(p.shirtnumber||'-')+' '+(p.person||'')+(hasRate?(' · ★'+rVal.toFixed(1)):'');
+    let rateBadge=(labeled&&hasRate)?('<em class="vrate'+(rVal>=7.5?' hi':rVal<6.2?' lo':'')+'">'+rVal.toFixed(1)+'</em>'):'';
+    return '<div class="md-vdot '+(isHome?'home':'away')+(labeled?' labeled':'')+'" style="left:'+x.toFixed(1)+'%;top:'+y.toFixed(1)+'%" onclick="openDqdDetail(\'player\',\''+esc(p.person_id)+'\',{name:\''+qEsc(p.person||'')+'\',img:\''+esc(p.logo||'')+'\'})">'
+      +'<span class="vtip">'+esc(tip)+'</span>'
+      +'<div class="orb">'+(labeled?esc(p.shirtnumber||''):'')+rateBadge+'</div>'
+      +(labeled?'<span class="vlbl">'+esc(p.person||'')+'</span>':'')
+      +'</div>';
+  };
   const placeSide=(team,isHome)=>{
     let lineups=team?.lineups||[];
     if(!lineups.length)return '';
@@ -1819,11 +1831,10 @@ function buildVerticalPitchBoard(homeTeam,awayTeam,labeled=false){
     if(hasNumeric){
       for(let p of lineups){
         let px=Math.max(10,Math.min(90,Number(p.position_x)||50));
-        let py=Math.max(4,Math.min(95,Number(p.position_y)||50));
+        let py=Math.max(3,Math.min(97,Number(p.position_y)||50));
         let x=isHome?px:(100-px);
-        let y=isHome?(5+(py/100)*41):(95-(py/100)*41);
-        let tip='#'+(p.shirtnumber||'-')+' '+(p.person||'')+(p.rate&&Number(p.rate)>0?(' · ★'+p.rate):'');
-        dots.push('<div class="md-vdot '+(isHome?'home':'away')+(labeled?' labeled':'')+'" style="left:'+x.toFixed(1)+'%;top:'+y.toFixed(1)+'%" onclick="openDqdDetail(\'player\',\''+esc(p.person_id)+'\',{name:\''+qEsc(p.person||'')+'\',img:\''+esc(p.logo||'')+'\'})"><span class="vtip">'+esc(tip)+'</span><div class="orb">'+(labeled?esc(p.shirtnumber||''):'')+'</div>'+(labeled?'<span class="vlbl">'+esc(p.person||'')+'</span>':'')+'</div>');
+        let y=isHome?(4.8+(py/100)*41.2):(94.2-(py/100)*41.2);
+        dots.push(makeDot(p,isHome,x,y));
       }
       return dots.join('');
     }
@@ -1835,27 +1846,28 @@ function buildVerticalPitchBoard(homeTeam,awayTeam,labeled=false){
       let slice=sorted.slice(idx,idx+cnt);
       idx+=cnt;
       let ratio=rCnt>1?(rIdx/(rCnt-1)):0;
-      let y=isHome?(8+ratio*37):(92-ratio*37);
+      let y=isHome?(7.5+ratio*37):(92.5-ratio*37);
       slice.forEach((p,cIdx)=>{
-        let x=slice.length===1?50:(16+(cIdx/(slice.length-1))*68);
+        let x=slice.length===1?50:(14+(cIdx/(slice.length-1))*72);
         if(!isHome)x=100-x;
-        let tip='#'+(p.shirtnumber||'-')+' '+(p.person||'')+(p.rate&&Number(p.rate)>0?(' · ★'+p.rate):'');
-        dots.push('<div class="md-vdot '+(isHome?'home':'away')+(labeled?' labeled':'')+'" style="left:'+x.toFixed(1)+'%;top:'+y.toFixed(1)+'%" onclick="openDqdDetail(\'player\',\''+esc(p.person_id)+'\',{name:\''+qEsc(p.person||'')+'\',img:\''+esc(p.logo||'')+'\'})"><span class="vtip">'+esc(tip)+'</span><div class="orb">'+(labeled?esc(p.shirtnumber||''):'')+'</div>'+(labeled?'<span class="vlbl">'+esc(p.person||'')+'</span>':'')+'</div>');
+        dots.push(makeDot(p,isHome,x,y));
       });
     });
     return dots.join('');
   };
-  let svg='<svg viewBox="0 0 280 426" preserveAspectRatio="none">'
-    +'<rect x="8" y="8" width="264" height="410" fill="none" stroke="#a7f3d0" stroke-width="1.6"/>'
-    +'<line x1="8" y1="213" x2="272" y2="213" stroke="#a7f3d0" stroke-width="1.5"/>'
-    +'<circle cx="140" cy="213" r="36" fill="none" stroke="#a7f3d0" stroke-width="1.5"/>'
-    +'<circle cx="140" cy="213" r="2.8" fill="#a7f3d0"/>'
-    +'<rect x="64" y="8" width="152" height="62" fill="none" stroke="#a7f3d0" stroke-width="1.5"/>'
-    +'<rect x="102" y="8" width="76" height="24" fill="none" stroke="#a7f3d0" stroke-width="1.5"/>'
-    +'<rect x="116" y="2" width="48" height="6" fill="none" stroke="#a7f3d0" stroke-width="1.3"/>'
-    +'<rect x="64" y="356" width="152" height="62" fill="none" stroke="#a7f3d0" stroke-width="1.5"/>'
-    +'<rect x="102" y="394" width="76" height="24" fill="none" stroke="#a7f3d0" stroke-width="1.5"/>'
-    +'<rect x="116" y="418" width="48" height="6" fill="none" stroke="#a7f3d0" stroke-width="1.3"/>'
+  let svg='<svg viewBox="0 0 420 560" preserveAspectRatio="none">'
+    +'<rect x="12" y="12" width="396" height="536" fill="none" stroke="#a7f3d0" stroke-width="1.8"/>'
+    +'<line x1="12" y1="280" x2="408" y2="280" stroke="#a7f3d0" stroke-width="1.6"/>'
+    +'<circle cx="210" cy="280" r="52" fill="none" stroke="#a7f3d0" stroke-width="1.6"/>'
+    +'<circle cx="210" cy="280" r="3.6" fill="#a7f3d0"/>'
+    +'<rect x="96" y="12" width="228" height="82" fill="none" stroke="#a7f3d0" stroke-width="1.6"/>'
+    +'<rect x="152" y="12" width="116" height="32" fill="none" stroke="#a7f3d0" stroke-width="1.6"/>'
+    +'<rect x="174" y="3" width="72" height="9" fill="none" stroke="#a7f3d0" stroke-width="1.4"/>'
+    +'<path d="M164 94 A50 50 0 0 0 256 94" fill="none" stroke="#a7f3d0" stroke-width="1.4"/>'
+    +'<rect x="96" y="466" width="228" height="82" fill="none" stroke="#a7f3d0" stroke-width="1.6"/>'
+    +'<rect x="152" y="516" width="116" height="32" fill="none" stroke="#a7f3d0" stroke-width="1.6"/>'
+    +'<rect x="174" y="548" width="72" height="9" fill="none" stroke="#a7f3d0" stroke-width="1.4"/>'
+    +'<path d="M164 466 A50 50 0 0 1 256 466" fill="none" stroke="#a7f3d0" stroke-width="1.4"/>'
     +'</svg>';
   return '<div class="md-vpitch">'+svg+placeSide(homeTeam,true)+placeSide(awayTeam,false)+'</div>';
 }
@@ -3026,7 +3038,7 @@ function renderMatchDetailStage(){
     body+='<div class="md-note">'+(hasLastXi?'以下为两队上场首发，仅供赛前参考':(actualLineup?'以下为两队本场正式首发阵容':'以下为官方预测参考首发，开赛前自动更新'))+'</div>';
     body+='<div class="md-xi-layout">'
       +renderXiTableCol('home',hName,homeSideData,homeRec,mdShowAllHome,'mdShowAllHome=!mdShowAllHome;renderMatchDetailStage()')
-      +buildVerticalPitchBoard(homeSideData,awaySideData,false)
+      +buildVerticalPitchBoard(homeSideData,awaySideData,true)
       +renderXiTableCol('away',aName,awaySideData,awayRec,mdShowAllAway,'mdShowAllAway=!mdShowAllAway;renderMatchDetailStage()')
       +'</div>';
 
@@ -5043,10 +5055,12 @@ function calcUtdTenure(iso){
 
 function buildUtdFlipDigitsHtml(days,animate){
   let n=Math.max(0,Math.floor(Number(days)||0));
-  let s=String(n).padStart(2,'0');
+  let s=String(n).padStart(3,'0');
+  let rawLen=String(n).length;
+  let leadCnt=Math.max(0,s.length-rawLen);
   let cls='utd-cal-multi d'+s.length;
   return '<div class="'+cls+'">'
-    +[...s].map(ch=>'<i class="utd-mflap'+(animate?' flipping':'')+'"><span>'+ch+'</span></i>').join('')
+    +[...s].map((ch,idx)=>'<i class="utd-mflap'+(idx<leadCnt?' is-lead':'')+(animate?' flipping':'')+'"><span>'+ch+'</span></i>').join('')
   +'</div>';
 }
 
