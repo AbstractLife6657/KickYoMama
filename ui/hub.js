@@ -365,6 +365,9 @@ async function openHubSettings(){
       +'<div><b>🔊 进球欢呼提示音 &amp; 🌧 球场氛围音效</b><div class="muted">纯本地 Web Audio 合成球场和弦、老特拉福德雨夜与机械翻页声。</div></div>'
       +'<div class="row" style="gap:6px"><button class="btn-ghost" onclick="DqdPro.playGoalSound()" title="试听进球音效">▶ 试听</button><button class="'+(sndOn?'btn':'btn-ghost')+'" onclick="DqdPro.toggleGoalSound()">'+(sndOn?'进球音开':'进球音关')+'</button><button class="'+(ambOn?'btn':'btn-ghost')+'" onclick="KymStudio?.toggleAmbient();openHubSettings()">'+(ambOn?'氛围音开':'氛围音关')+'</button></div></div>'
     +'<div class="dp-set-card">'
+      +'<div><b>🩺 接口网络通道诊断（防 Clash / UU / 代理冲突）</b><div class="muted">自动切换「纯净直连 ↔ Windows 系统代理 ↔ 环境代理」，连不上懂球帝时可一键排查并锁定可用通道。</div></div>'
+      +'<button class="btn-ghost" onclick="openNetworkDiagnostics()">🩺 网络诊断</button></div>'
+    +'<div class="dp-set-card">'
       +'<div><b>🖼 立绘与接口缓存管理</b><div class="muted">磁盘立绘 '+esc(st.files||0)+' 张（'+mb+' MB）· 内存 LRU '+playerCutoutCache.size+'/40 张 · 接口 '+esc(st.ramEntries||0)+' 条</div></div>'
       +'<button class="btn-ghost" style="color:#fda4af;border-color:rgba(244,63,94,.38)" onclick="clearHubAllCaches()">🧹 一键清理</button></div>'
     +'<div class="dp-kbd-card">'
@@ -379,6 +382,33 @@ async function openHubSettings(){
       +'</div></div></div>');
   const h3=document.querySelector('#info > .row > h3');
   if(h3){h3.textContent='⚙ 踢你妈 KYM · 偏好设置与快捷键';document.querySelector('#info')?.addEventListener('close',()=>{h3.textContent='提示'},{once:true})}
+}
+
+async function openNetworkDiagnostics(){
+  show('<div class="col" style="gap:12px;min-width:min(620px,88vw)"><div class="blank" style="padding:26px"><h3>🩺 正在检测本机到懂球帝的 3 条网络通道…</h3>依次测试：纯净直连（绕过代理）· Windows 系统代理 · 环境变量代理</div></div>');
+  const h3=document.querySelector('#info > .row > h3');
+  if(h3){h3.textContent='🩺 踢你妈 KYM · 网络通道诊断';document.querySelector('#info')?.addEventListener('close',()=>{h3.textContent='提示'},{once:true})}
+  try{
+    const d=await invoke('diagnose_network');
+    const checks=Array.isArray(d?.checks)?d.checks:[];
+    const modeNames=['纯净直连','Windows 系统代理','环境变量代理'];
+    show('<div class="col" style="gap:11px;min-width:min(620px,88vw)">'
+      +'<div class="dp-set-card" style="flex-direction:column;align-items:stretch;gap:6px">'
+        +'<div class="row"><b>'+(d.healed?'✅ 已自动锁定可用通道：'+esc(modeNames[d.activeMode]||'直连'):'⚠️ 当前所有通道均无法连接懂球帝')+'</b><span class="sp"></span>'
+        +'<button class="btn" onclick="$(\'#info\').close();loadDqdMatches(dqdDate)">↻ 重新加载赛程</button></div>'
+        +'<div class="muted" style="font-size:12px">系统 curl：'+esc(d.curlVersion||'未知')+'</div>'
+        +'<div class="muted" style="font-size:12px">Windows 系统代理：'+esc(d.sysProxy||'未开启')+' · 环境变量代理：'+esc((d.envProxies||[]).join(', ')||'无')+'</div>'
+      +'</div>'
+      +'<div class="col" style="gap:7px">'+checks.map(c=>{
+        const st=c.ok?'<span class="pill ok">✔ 畅通</span>':c.skipped?'<span class="pill">未启用</span>':'<span class="pill hot">✕ 失败</span>';
+        const pick=c.ok?('<button class="btn-ghost" style="padding:3px 9px;font-size:11.5px" onclick="invoke(\'set_network_mode\',{mode:'+c.mode+'}).then(()=>{$(\'#info\').close();loadDqdMatches(dqdDate)})">'+(d.activeMode===c.mode?'当前使用':'切此通道')+'</button>'):'';
+        return '<div class="dp-set-card" style="padding:10px 13px"><div><div class="row" style="gap:8px">'+st+'<b>'+esc(c.name||'')+'</b></div><div class="muted" style="margin-top:4px;font-size:11.5px;word-break:break-all">'+esc(c.detail||'')+'</div></div>'+pick+'</div>';
+      }).join('')+'</div>'
+      +(!d.healed?'<div class="muted" style="font-size:12px;line-height:1.6">排查建议：① 若开了 Clash/UU，请尝试切换规则模式或关闭 TUN 虚拟网卡后重试；② 检查 Windows 系统日期时间是否准确；③ 检查火绒/360/Windows 防火墙是否拦截了 FootballStudio.exe 或 curl.exe。</div>':'')
+    +'</div>');
+  }catch(e){
+    show('<div class="blank"><h3>诊断执行失败</h3>'+esc(String(e))+'</div>');
+  }
 }
 
 function saveMatchesDiskCache(data){
@@ -2343,7 +2373,7 @@ function renderScheduleStage(){
     return;
   }
   if((!dqdMatchesData||dqdMatchesData.error)&&!ClubDays.week().length){
-    el.innerHTML='<div class="sch-left"></div><div class="sch-right"><div class="blank"><h3>'+(dqdMatchesData?.error||'赛程加载失败')+'</h3><button class="btn" style="margin-top:12px" onclick="loadDqdMatches(dqdDate)">重新加载</button></div></div>';
+    el.innerHTML='<div class="sch-left"></div><div class="sch-right"><div class="blank"><h3>'+esc(dqdMatchesData?.error||'赛程加载失败')+'</h3><div class="row" style="justify-content:center;gap:10px;margin-top:14px"><button class="btn" onclick="loadDqdMatches(dqdDate)">↻ 重新加载</button><button class="btn-ghost" onclick="openNetworkDiagnostics()">🩺 网络诊断</button></div></div></div>';
     return;
   }
 
@@ -4001,7 +4031,7 @@ function renderDqdWorkspace(){
 // ---------------------------------------------------------------- View: 赛事赛程
 function renderHubMatches(){
   if(!dqdMatchesData||dqdMatchesData.error){
-    put(targetBody(),'<div class="blank"><h3>'+(dqdMatchesData?.error||'赛程加载失败')+'</h3><button class="btn" style="margin-top:12px" onclick="loadDqdMatches(dqdDate)">重新加载</button></div>');
+    put(targetBody(),'<div class="blank"><h3>'+esc(dqdMatchesData?.error||'赛程加载失败')+'</h3><div class="row" style="justify-content:center;gap:10px;margin-top:14px"><button class="btn" onclick="loadDqdMatches(dqdDate)">↻ 重新加载</button><button class="btn-ghost" onclick="openNetworkDiagnostics()">🩺 网络诊断</button></div></div>');
     return;
   }
   let allFb=(dqdMatchesData.list||[]).filter(isFootballMatch);

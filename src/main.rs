@@ -1121,13 +1121,129 @@ impl Drop for InflightGuard {
     }
 }
 
-fn dqd_fetch_bytes_once(url: &str, connect_secs: &str, max_secs: &str) -> Result<(Vec<u8>, u16), String> {
-    let o = Command::new(curl_exe()?)
+static DQD_NET_MODE: AtomicUsize = AtomicUsize::new(0); // 0=Direct(--noproxy *), 1=WinSystemProxy, 2=EnvProxy
+
+fn read_windows_system_proxy() -> Option<String> {
+    let en = Command::new("reg")
         .creation_flags(0x08000000)
+        .args([
+            "query",
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings",
+            "/v",
+            "ProxyEnable",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let en_txt = String::from_utf8_lossy(&en.stdout);
+    if !en_txt.contains("0x1") {
+        return None;
+    }
+    let srv = Command::new("reg")
+        .creation_flags(0x08000000)
+        .args([
+            "query",
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings",
+            "/v",
+            "ProxyServer",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let srv_txt = String::from_utf8_lossy(&srv.stdout);
+    for line in srv_txt.lines() {
+        if let Some(pos) = line.find("REG_SZ") {
+            let raw = line[pos + 6..].trim();
+            if raw.is_empty() {
+                continue;
+            }
+            // Handle "http=127.0.0.1:7897;https=127.0.0.1:7897" or plain "127.0.0.1:7897"
+            let picked = if raw.contains('=') {
+                raw.split(';')
+                    .find_map(|seg| {
+                        let s = seg.trim();
+                        s.strip_prefix("https=")
+                            .or_else(|| s.strip_prefix("http="))
+                            .or_else(|| s.strip_prefix("socks="))
+                    })
+                    .unwrap_or(raw)
+            } else {
+                raw
+            };
+            let clean = picked.trim();
+            if clean.is_empty() {
+                continue;
+            }
+            if clean.contains("://") {
+                return Some(clean.to_string());
+            }
+            return Some(format!("http://{clean}"));
+        }
+    }
+    None
+}
+
+fn describe_curl_failure(code: Option<i32>, stderr: &[u8], route_lbl: &str) -> String {
+    let raw_err = String::from_utf8_lossy(stderr)
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let short_err: String = raw_err.chars().take(90).collect();
+    let reason = match code {
+        Some(6) => "域名解析失败 (DNS 异常，可检查 Clash/UU 虚拟网卡或 DNS)",
+        Some(7) => "目标连接被拒绝 (可能残留无效代理端口或防火墙拦截)",
+        Some(28) => "接口连接超时 (网络拥堵或代理节点拦截了懂球帝)",
+        Some(35) => "TLS 握手失败 (常见于 Clash TUN / 杀毒软件 HTTPS 扫描冲突)",
+        Some(52) => "服务器未返回数据 (可能被风控或代理断开)",
+        Some(56) => "网络接收中断 (代理或防火墙重置了连接)",
+        Some(60) | Some(77) => "SSL 证书校验失败 (请检查系统日期时间，或关闭杀毒软件 HTTPS 扫描)",
+        _ => "懂球帝接口连接失败或超时",
+    };
+    if short_err.is_empty() {
+        format!("{reason} [{route_lbl} · code={}]", code.unwrap_or(-1))
+    } else {
+        format!("{reason} [{route_lbl} · code={} · {short_err}]", code.unwrap_or(-1))
+    }
+}
+
+fn dqd_fetch_bytes_route(
+    url: &str,
+    connect_secs: &str,
+    max_secs: &str,
+    mode: usize,
+    sys_proxy: Option<&str>,
+) -> Result<(Vec<u8>, u16), String> {
+    let mut cmd = Command::new(curl_exe()?);
+    cmd.creation_flags(0x08000000);
+    let route_lbl = match mode {
+        0 => {
+            for k in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"] {
+                cmd.env_remove(k);
+            }
+            cmd.args(["--noproxy", "*"]);
+            "直连"
+        }
+        1 => {
+            for k in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"] {
+                cmd.env_remove(k);
+            }
+            let Some(px) = sys_proxy else {
+                return Err("未启用 Windows 系统代理".into());
+            };
+            cmd.args(["-x", px]);
+            "系统代理"
+        }
+        _ => "环境代理",
+    };
+    let o = cmd
         .args([
             "-q",
             "-sS",
-            "-4",
+            "--http1.1",
             "--ssl-no-revoke",
             "--tcp-nodelay",
             "--compressed",
@@ -1147,9 +1263,9 @@ fn dqd_fetch_bytes_once(url: &str, connect_secs: &str, max_secs: &str) -> Result
             url,
         ])
         .output()
-        .map_err(|_| "未能启动系统 curl")?;
+        .map_err(|e| format!("未能启动系统 curl.exe: {e}"))?;
     if !o.status.success() {
-        return Err("懂球帝接口连接失败或超时".into());
+        return Err(describe_curl_failure(o.status.code(), &o.stderr, route_lbl));
     }
     let p = o
         .stdout
@@ -1163,23 +1279,50 @@ fn dqd_fetch_bytes_once(url: &str, connect_secs: &str, max_secs: &str) -> Result
 }
 
 fn dqd_fetch_bytes_timeout(url: &str, connect_secs: &str, max_secs: &str) -> Result<Vec<u8>, String> {
-    let mut last_err = String::new();
-    for attempt in 0..2 {
-        match dqd_fetch_bytes_once(url, connect_secs, max_secs) {
-            Ok((bytes, code)) if (200..300).contains(&code) => return Ok(bytes),
-            Ok((_, code)) => {
-                last_err = format!("懂球帝返回 HTTP {}", code);
-                // Only retry on 5xx / 429 transient errors
-                if code < 500 && code != 429 {
-                    return Err(last_err);
+    let preferred = DQD_NET_MODE.load(Ordering::Relaxed).min(2);
+    let sys_proxy = read_windows_system_proxy();
+    let has_env_proxy = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"]
+        .iter()
+        .any(|k| std::env::var(k).map(|v| !v.trim().is_empty()).unwrap_or(false));
+
+    let mut routes: Vec<usize> = vec![preferred];
+    for m in [0usize, 1, 2] {
+        if m == preferred {
+            continue;
+        }
+        if m == 1 && sys_proxy.is_none() {
+            continue;
+        }
+        if m == 2 && !has_env_proxy {
+            continue;
+        }
+        routes.push(m);
+    }
+
+    let mut last_err = String::from("懂球帝接口连接失败或超时");
+    for (idx, mode) in routes.into_iter().enumerate() {
+        let tries = if idx == 0 { 2 } else { 1 };
+        for attempt in 0..tries {
+            match dqd_fetch_bytes_route(url, connect_secs, max_secs, mode, sys_proxy.as_deref()) {
+                Ok((bytes, code)) if (200..300).contains(&code) => {
+                    if mode != preferred {
+                        DQD_NET_MODE.store(mode, Ordering::Relaxed);
+                    }
+                    return Ok(bytes);
+                }
+                Ok((_, code)) => {
+                    last_err = format!("懂球帝返回 HTTP {}", code);
+                    if code < 500 && code != 429 && code != 403 {
+                        return Err(last_err);
+                    }
+                }
+                Err(e) => {
+                    last_err = e;
                 }
             }
-            Err(e) => {
-                last_err = e;
+            if attempt == 0 && tries > 1 {
+                std::thread::sleep(Duration::from_millis(200));
             }
-        }
-        if attempt == 0 {
-            std::thread::sleep(Duration::from_millis(240));
         }
     }
     Err(last_err)
@@ -1204,7 +1347,81 @@ fn cutout_cache_path(pid: &str) -> Option<PathBuf> {
 }
 
 fn dqd_fetch_raw(url: &str) -> Result<String, String> {
-    dqd_fetch_raw_timeout(url, "4", "10")
+    dqd_fetch_raw_timeout(url, "7", "16")
+}
+
+#[tauri::command]
+async fn diagnose_network() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let curl_path = curl_exe().ok().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+        let curl_ver = Command::new(curl_exe().unwrap_or_else(|_| PathBuf::from("curl.exe")))
+            .creation_flags(0x08000000)
+            .arg("--version")
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").trim().to_string())
+            .unwrap_or_else(|| "无法读取 curl 版本".to_string());
+
+        let sys_proxy = read_windows_system_proxy();
+        let env_proxies: Vec<String> = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"]
+            .iter()
+            .filter_map(|k| std::env::var(k).ok().filter(|v| !v.trim().is_empty()).map(|v| format!("{k}={v}")))
+            .collect();
+
+        let test_url = "https://api.dongqiudi.com/data/tab/new/important?init=1";
+        let mut checks = Vec::new();
+        let mut winner: Option<usize> = None;
+
+        for (mode, name) in [(0usize, "纯净直连（绕过代理）"), (1, "Windows 系统代理"), (2, "环境变量代理")] {
+            if mode == 1 && sys_proxy.is_none() {
+                checks.push(json!({ "mode": mode, "name": name, "ok": false, "skipped": true, "detail": "系统未开启代理" }));
+                continue;
+            }
+            if mode == 2 && env_proxies.is_empty() {
+                checks.push(json!({ "mode": mode, "name": name, "ok": false, "skipped": true, "detail": "未设置代理环境变量" }));
+                continue;
+            }
+            let t0 = Instant::now();
+            match dqd_fetch_bytes_route(test_url, "6", "12", mode, sys_proxy.as_deref()) {
+                Ok((bytes, code)) if (200..300).contains(&code) => {
+                    let ms = t0.elapsed().as_millis() as u64;
+                    if winner.is_none() {
+                        winner = Some(mode);
+                    }
+                    checks.push(json!({ "mode": mode, "name": name, "ok": true, "ms": ms, "detail": format!("HTTP {code} · {} KB · {ms}ms", bytes.len() / 1024) }));
+                }
+                Ok((_, code)) => {
+                    checks.push(json!({ "mode": mode, "name": name, "ok": false, "detail": format!("懂球帝返回 HTTP {code}") }));
+                }
+                Err(e) => {
+                    checks.push(json!({ "mode": mode, "name": name, "ok": false, "detail": e }));
+                }
+            }
+        }
+
+        if let Some(w) = winner {
+            DQD_NET_MODE.store(w, Ordering::Relaxed);
+        }
+
+        Ok(json!({
+            "curlPath": curl_path,
+            "curlVersion": curl_ver,
+            "sysProxy": sys_proxy.unwrap_or_default(),
+            "envProxies": env_proxies,
+            "activeMode": DQD_NET_MODE.load(Ordering::Relaxed),
+            "healed": winner.is_some(),
+            "checks": checks
+        }))
+    })
+    .await
+    .map_err(|_| "网络诊断任务中断".to_string())?
+}
+
+#[tauri::command]
+fn set_network_mode(mode: usize) -> Value {
+    let m = mode.min(2);
+    DQD_NET_MODE.store(m, Ordering::Relaxed);
+    json!({ "activeMode": m })
 }
 
 fn dqd_fetch_cached(url: &str, ttl_secs: u64) -> Result<String, String> {
@@ -3137,28 +3354,52 @@ fn host_label(url: &str) -> String {
 }
 
 fn curl_fetch_text(url: &str, connect_s: &str, max_s: &str) -> Result<String, String> {
-    let o = Command::new(curl_exe()?)
-        .creation_flags(0x08000000)
-        .args([
-            "-sSLf",
-            "--connect-timeout",
-            connect_s,
-            "--max-time",
-            max_s,
-            "-H",
-            &format!("User-Agent: KickYoMama/{APP_VERSION}"),
-            "-H",
-            "Accept: application/json",
-            url,
-        ])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|e| format!("网络请求失败: {e}"))?;
-    if !o.status.success() {
-        return Err(format!("HTTP 请求失败 ({})", host_label(url)));
+    let sys_proxy = read_windows_system_proxy();
+    let modes: Vec<Option<&str>> = match sys_proxy.as_deref() {
+        Some(px) => vec![None, Some(px)],
+        None => vec![None],
+    };
+    let mut last_err = format!("HTTP 请求失败 ({})", host_label(url));
+    for px in modes {
+        let mut cmd = Command::new(curl_exe()?);
+        cmd.creation_flags(0x08000000);
+        if let Some(p) = px {
+            cmd.args(["-x", p]);
+        } else {
+            for k in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"] {
+                cmd.env_remove(k);
+            }
+            cmd.args(["--noproxy", "*"]);
+        }
+        let o = cmd
+            .args([
+                "-sSLf",
+                "--http1.1",
+                "--ssl-no-revoke",
+                "--connect-timeout",
+                connect_s,
+                "--max-time",
+                max_s,
+                "-H",
+                &format!("User-Agent: KickYoMama/{APP_VERSION}"),
+                "-H",
+                "Accept: application/json",
+                url,
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+            .map_err(|e| format!("网络请求失败: {e}"))?;
+        if o.status.success() {
+            return String::from_utf8(o.stdout).map_err(|_| "响应不是有效 UTF-8".to_string());
+        }
+        last_err = format!(
+            "HTTP 请求失败 ({}, code={})",
+            host_label(url),
+            o.status.code().unwrap_or(-1)
+        );
     }
-    String::from_utf8(o.stdout).map_err(|_| "响应不是有效 UTF-8".to_string())
+    Err(last_err)
 }
 
 fn sha256_file_certutil(path: &std::path::Path) -> Result<String, String> {
@@ -3411,10 +3652,19 @@ async fn download_app_update(
                 }
             });
 
-            let status = Command::new(&curl)
-                .creation_flags(0x08000000)
+            let mut dl_cmd = Command::new(&curl);
+            dl_cmd.creation_flags(0x08000000);
+            let use_sys_px = url.starts_with("https://github.com/")
+                .then(|| read_windows_system_proxy())
+                .flatten();
+            if let Some(ref px) = use_sys_px {
+                dl_cmd.args(["-x", px]);
+            }
+            let status = dl_cmd
                 .args([
                     "-fL",
+                    "--http1.1",
+                    "--ssl-no-revoke",
                     "--silent",
                     "--show-error",
                     "--connect-timeout",
@@ -3620,6 +3870,8 @@ fn main() {
             dqd_team_star,
             dqd_fetch_img_b64,
             cache_manage,
+            diagnose_network,
+            set_network_mode,
             fetch_local_game_db,
             get_app_version,
             check_app_update,

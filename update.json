@@ -1,13 +1,13 @@
 {
-  "version": "0.3.2",
-  "pubDate": "2026-12-27",
-  "title": "踢你妈 KYM v0.3.2 · 电影级重构「切尔西超载大巴」与「热刺空奖杯柜」",
-  "notes": "### 🎬 整活宇宙电影级视觉重构\n- **切尔西的大巴今天超载了吗？**：雨夜斯坦福桥全屏视觉 + 24 格 LED 蓝红超载荷载条 + 互动「加派一辆大巴」调度功能 + 5 列真实车票撕口造型乘客名单（含位置筛选与车顶超载标注）\n- **热刺今天夺冠了吗？**：荣誉室空柜聚光灯全屏视觉 + 顶级联赛（1961）/ 联赛杯（2008）双基准机械翻页日历 + 互动「✨ 擦擦玻璃」流光动画与音效 + 底部 4 张复古花边门票「北伦敦遗憾档案」\n\n### 🛠️ 同步包含近期修复\n- 彻底修复迷你悬浮窗（PiP）Windows 建窗死锁、路径 404、次级窗口权限与实时事件/切场同步\n- 保留懂球帝 1240px 宽屏全生态评论区（热图灯箱、语音原声+转文字、134 枚官方贴纸、楼中楼全部回复）与放大首发球场",
-  "sha256": "9b4c7eecda470049bde8e5b5d90078047dab3999ede0c4a21d00c1225a2addae",
-  "sizeBytes": 33560442,
+  "version": "0.3.3",
+  "pubDate": "2026-12-29",
+  "title": "踢你妈 KYM v0.3.3 · 网络通道多路自愈（解决 Clash/UU/代理导致懂球帝连不上）",
+  "notes": "### 🩺 彻底修复部分电脑「懂球帝接口连接失败或超时」\n- **三通道自动自愈**：请求自动按 **纯净直连（自动剥离残留代理环境变量）→ Windows 系统代理（自动读取 Clash 等代理端口）→ 环境变量代理** 依次兜底，并自动锁定当前电脑最快可用通道\n- **防虚拟网卡 / HTTP2 卡死**：移除强制 IPv4 (`-4`) 限制，统一 `--http1.1` 并放宽握手超时至 7s/16s，兼容 Clash TUN、UU 加速器与双栈网络\n- **不再黑盒报错 + 一键网络诊断**：连接失败时精确提示原因与 curl 错误码，并在报错页与设置中新增 **「🩺 网络诊断」**，一键排查并手动切换通道\n- **在线更新器同步适配系统代理**：无论是否开启 Clash 系统代理，均能稳定拉取新版本与下载安装包",
+  "sha256": "0475871f6e4acd8d114c501fdfecfb0838d6ae79d912cbcbcf025f27b4a58e9b",
+  "sizeBytes": 33570507,
   "urls": [
-    "https://gh-proxy.com/https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.2/KYM-Setup-v0.3.2-x64.exe",
-    "https://ghfast.top/https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.2/KYM-Setup-v0.3.2-x64.exe",
-    "https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.2/KYM-Setup-v0.3.2-x64.exe"
+    "https://gh-proxy.com/https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.3/KYM-Setup-v0.3.3-x64.exe",
+    "https://ghfast.top/https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.3/KYM-Setup-v0.3.3-x64.exe",
+    "https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.3/KYM-Setup-v0.3.3-x64.exe"
   ]
 }
