@@ -1,13 +1,13 @@
 {
-  "version": "0.3.3",
+  "version": "0.3.4",
   "pubDate": "2026-12-29",
-  "title": "踢你妈 KYM v0.3.3 · 网络通道多路自愈（解决 Clash/UU/代理导致懂球帝连不上）",
-  "notes": "### 🩺 彻底修复部分电脑「懂球帝接口连接失败或超时」\n- **三通道自动自愈**：请求自动按 **纯净直连（自动剥离残留代理环境变量）→ Windows 系统代理（自动读取 Clash 等代理端口）→ 环境变量代理** 依次兜底，并自动锁定当前电脑最快可用通道\n- **防虚拟网卡 / HTTP2 卡死**：移除强制 IPv4 (`-4`) 限制，统一 `--http1.1` 并放宽握手超时至 7s/16s，兼容 Clash TUN、UU 加速器与双栈网络\n- **不再黑盒报错 + 一键网络诊断**：连接失败时精确提示原因与 curl 错误码，并在报错页与设置中新增 **「🩺 网络诊断」**，一键排查并手动切换通道\n- **在线更新器同步适配系统代理**：无论是否开启 Clash 系统代理，均能稳定拉取新版本与下载安装包",
-  "sha256": "0475871f6e4acd8d114c501fdfecfb0838d6ae79d912cbcbcf025f27b4a58e9b",
-  "sizeBytes": 33570507,
+  "title": "踢你妈 KYM v0.3.4 · 彻底修复旧版 Windows curl 8.0.1 无 zlib 导致所有接口 code=2 失败",
+  "notes": "### 🛠️ 彻底解决 Windows 10/11 旧版系统 curl 无法连懂球帝（code=2）\n- **零依赖系统 libcurl zlib**：全项目（懂球帝、赌你妈、AI 接口）移除 `--compressed` 参数，改由软件内置纯 Rust `flate2` 自动解压 gzip 响应，彻底修复自带 `curl 8.0.1 (Windows) Schannel` 无 zlib 导致 `code=2` 无法连接的问题\n- **保留三通道自动自愈**：纯净直连 ↔ Windows 系统代理 ↔ 环境变量代理自动切换并锁定最快可用通道\n- **实时更新秒刷不卡缓存**：更新检测优先走 `gh-proxy` / `ghfast` / `GitHub Raw`（附防缓存时间戳），不再被 jsDelivr 12 小时 CDN 缓存卡住\n- **修复网络诊断弹窗排版**：解决长报错信息在弹窗右侧溢出与出现横向滚动条的问题",
+  "sha256": "1efac127941101e33b8bce6a98b3e920a5de65106dbf46bce8ec97973aadce65",
+  "sizeBytes": 33575185,
   "urls": [
-    "https://gh-proxy.com/https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.3/KYM-Setup-v0.3.3-x64.exe",
-    "https://ghfast.top/https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.3/KYM-Setup-v0.3.3-x64.exe",
-    "https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.3/KYM-Setup-v0.3.3-x64.exe"
+    "https://gh-proxy.com/https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.4/KYM-Setup-v0.3.4-x64.exe",
+    "https://ghfast.top/https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.4/KYM-Setup-v0.3.4-x64.exe",
+    "https://github.com/AbstractLife6657/KickYoMama/releases/download/v0.3.4/KYM-Setup-v0.3.4-x64.exe"
   ]
 }

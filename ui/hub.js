@@ -385,26 +385,26 @@ async function openHubSettings(){
 }
 
 async function openNetworkDiagnostics(){
-  show('<div class="col" style="gap:12px;min-width:min(620px,88vw)"><div class="blank" style="padding:26px"><h3>🩺 正在检测本机到懂球帝的 3 条网络通道…</h3>依次测试：纯净直连（绕过代理）· Windows 系统代理 · 环境变量代理</div></div>');
+  show('<div class="col" style="gap:12px;width:100%;max-width:100%;box-sizing:border-box"><div class="blank" style="padding:26px"><h3>🩺 正在检测本机到懂球帝的 3 条网络通道…</h3>依次测试：纯净直连（绕过代理）· Windows 系统代理 · 环境变量代理</div></div>');
   const h3=document.querySelector('#info > .row > h3');
   if(h3){h3.textContent='🩺 踢你妈 KYM · 网络通道诊断';document.querySelector('#info')?.addEventListener('close',()=>{h3.textContent='提示'},{once:true})}
   try{
     const d=await invoke('diagnose_network');
     const checks=Array.isArray(d?.checks)?d.checks:[];
     const modeNames=['纯净直连','Windows 系统代理','环境变量代理'];
-    show('<div class="col" style="gap:11px;min-width:min(620px,88vw)">'
-      +'<div class="dp-set-card" style="flex-direction:column;align-items:stretch;gap:6px">'
-        +'<div class="row"><b>'+(d.healed?'✅ 已自动锁定可用通道：'+esc(modeNames[d.activeMode]||'直连'):'⚠️ 当前所有通道均无法连接懂球帝')+'</b><span class="sp"></span>'
-        +'<button class="btn" onclick="$(\'#info\').close();loadDqdMatches(dqdDate)">↻ 重新加载赛程</button></div>'
-        +'<div class="muted" style="font-size:12px">系统 curl：'+esc(d.curlVersion||'未知')+'</div>'
-        +'<div class="muted" style="font-size:12px">Windows 系统代理：'+esc(d.sysProxy||'未开启')+' · 环境变量代理：'+esc((d.envProxies||[]).join(', ')||'无')+'</div>'
+    show('<div class="col" style="gap:11px;width:100%;max-width:100%;box-sizing:border-box">'
+      +'<div class="dp-set-card" style="flex-direction:column;align-items:stretch;gap:6px;min-width:0">'
+        +'<div class="row" style="flex-wrap:wrap;gap:8px"><b style="min-width:0;word-break:break-word">'+(d.healed?'✅ 已自动锁定可用通道：'+esc(modeNames[d.activeMode]||'直连'):'⚠️ 当前所有通道均无法连接懂球帝')+'</b><span class="sp"></span>'
+        +'<button class="btn" style="flex-shrink:0" onclick="$(\'#info\').close();loadDqdMatches(dqdDate)">↻ 重新加载赛程</button></div>'
+        +'<div class="muted" style="font-size:12px;word-break:break-word">系统 curl：'+esc(d.curlVersion||'未知')+'</div>'
+        +'<div class="muted" style="font-size:12px;word-break:break-word">Windows 系统代理：'+esc(d.sysProxy||'未开启')+' · 环境变量代理：'+esc((d.envProxies||[]).join(', ')||'无')+'</div>'
       +'</div>'
       +'<div class="col" style="gap:7px">'+checks.map(c=>{
         const st=c.ok?'<span class="pill ok">✔ 畅通</span>':c.skipped?'<span class="pill">未启用</span>':'<span class="pill hot">✕ 失败</span>';
-        const pick=c.ok?('<button class="btn-ghost" style="padding:3px 9px;font-size:11.5px" onclick="invoke(\'set_network_mode\',{mode:'+c.mode+'}).then(()=>{$(\'#info\').close();loadDqdMatches(dqdDate)})">'+(d.activeMode===c.mode?'当前使用':'切此通道')+'</button>'):'';
-        return '<div class="dp-set-card" style="padding:10px 13px"><div><div class="row" style="gap:8px">'+st+'<b>'+esc(c.name||'')+'</b></div><div class="muted" style="margin-top:4px;font-size:11.5px;word-break:break-all">'+esc(c.detail||'')+'</div></div>'+pick+'</div>';
+        const pick=c.ok?('<button class="btn-ghost" style="padding:3px 9px;font-size:11.5px;flex-shrink:0" onclick="invoke(\'set_network_mode\',{mode:'+c.mode+'}).then(()=>{$(\'#info\').close();loadDqdMatches(dqdDate)})">'+(d.activeMode===c.mode?'当前使用':'切此通道')+'</button>'):'';
+        return '<div class="dp-set-card" style="padding:10px 13px;gap:10px;min-width:0"><div style="min-width:0;flex:1"><div class="row" style="gap:8px;flex-wrap:wrap">'+st+'<b>'+esc(c.name||'')+'</b></div><div class="muted" style="margin-top:4px;font-size:11.5px;overflow-wrap:anywhere;word-break:break-word">'+esc(c.detail||'')+'</div></div>'+pick+'</div>';
       }).join('')+'</div>'
-      +(!d.healed?'<div class="muted" style="font-size:12px;line-height:1.6">排查建议：① 若开了 Clash/UU，请尝试切换规则模式或关闭 TUN 虚拟网卡后重试；② 检查 Windows 系统日期时间是否准确；③ 检查火绒/360/Windows 防火墙是否拦截了 FootballStudio.exe 或 curl.exe。</div>':'')
+      +(!d.healed?'<div class="muted" style="font-size:12px;line-height:1.6;word-break:break-word">排查建议：① 若开了 Clash/UU，请尝试切换规则模式或关闭 TUN 虚拟网卡后重试；② 检查 Windows 系统日期时间是否准确；③ 检查火绒/360/Windows 防火墙是否拦截了 FootballStudio.exe 或 curl.exe。</div>':'')
     +'</div>');
   }catch(e){
     show('<div class="blank"><h3>诊断执行失败</h3>'+esc(String(e))+'</div>');

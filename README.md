@@ -11,7 +11,7 @@
 **沉浸式夜场绿茵足球数据中心 · 电影级足坛整活宇宙 · 纯本地离线「足一把」六合一大厅 · DeepSeek AI 研报桌面端**
 
 <p>
-  <img src="https://img.shields.io/badge/Version-v0.3.3-10B981?style=for-the-badge" alt="Version v0.3.3" />
+  <img src="https://img.shields.io/badge/Version-v0.3.4-10B981?style=for-the-badge" alt="Version v0.3.4" />
   <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Rust-Native%20Backend-000000?style=for-the-badge&logo=rust&logoColor=white" alt="Rust" />
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows x64" />
@@ -94,7 +94,7 @@
 
 ---
 
-## ✨ v0.3.3 核心特性一览
+## ✨ v0.3.4 核心特性一览
 
 | 模块 | 亮点功能 |
 | --- | --- |
@@ -111,7 +111,7 @@
 
 前往本仓库的 **[Releases](https://github.com/AbstractLife6657/KickYoMama/releases/latest)** 页面下载最新 Windows 安装包：
 
-1. 下载 `KYM-Setup-v0.3.3-x64.exe`（约 **32.0 MB**，单文件独立安装包）
+1. 下载 `KYM-Setup-v0.3.4-x64.exe`（约 **32.0 MB**，单文件独立安装包）
 2. 双击运行中文安装向导，支持免管理员权限安装、桌面快捷方式、开机自启（可选）与完整卸载
 3. **一次安装，后续全自动推送更新**：v0.3.1 起内置在线更新器，以后发布新版本打开软件即可收到弹窗推送，点击「立即下载并更新」自动高速下载、校验并静默重启升级，无需再次手动前往 GitHub 下载
 

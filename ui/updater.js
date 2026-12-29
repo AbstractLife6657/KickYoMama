@@ -4,7 +4,7 @@
 window.KymUpdater = (() => {
   'use strict';
 
-  const DEFAULT_VERSION = '0.3.3';
+  const DEFAULT_VERSION = '0.3.4';
   let currentVer = DEFAULT_VERSION;
   let lastInfo = null;
   let checking = false;

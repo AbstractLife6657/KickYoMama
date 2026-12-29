@@ -666,10 +666,9 @@ fn get(
     cmd.creation_flags(0x08000000).args([
         "-q",
         "-sS",
-        "-4",
+        "--http1.1",
         "--ssl-no-revoke",
         "--tcp-nodelay",
-        "--compressed",
         "-H",
         &hdr_arg,
     ]);
@@ -715,7 +714,9 @@ fn get(
         .iter()
         .rposition(|b| *b == b'\n')
         .ok_or("没有 HTTP 状态")?;
-    let (body, status) = (&o.stdout[..p], &o.stdout[p + 1..]);
+    let (raw_body, status) = (&o.stdout[..p], &o.stdout[p + 1..]);
+    let body_vec = maybe_gunzip(raw_body);
+    let body = body_vec.as_slice();
     let code = String::from_utf8_lossy(status).trim().to_string();
     let shown: Vec<Value> = list
         .iter()
@@ -830,9 +831,8 @@ fn run_ai_request(
         .args([
             "-q",
             "-sS",
-            "-4",
+            "--http1.1",
             "--ssl-no-revoke",
-            "--compressed",
             "-X",
             "POST",
             "-H",
@@ -874,7 +874,9 @@ fn run_ai_request(
         .iter()
         .rposition(|b| *b == b'\n')
         .ok_or("AI 响应缺少 HTTP 状态")?;
-    let (body, status) = (&o.stdout[..p], &o.stdout[p + 1..]);
+    let (raw_body, status) = (&o.stdout[..p], &o.stdout[p + 1..]);
+    let body_vec = maybe_gunzip(raw_body);
+    let body = body_vec.as_slice();
     let code = String::from_utf8_lossy(status).trim().to_string();
     let parsed: Value = serde_json::from_slice(body).unwrap_or_else(|_| {
         json!({ "raw": String::from_utf8_lossy(body).chars().take(400).collect::<String>() })
@@ -1210,6 +1212,22 @@ fn describe_curl_failure(code: Option<i32>, stderr: &[u8], route_lbl: &str) -> S
     }
 }
 
+fn maybe_gunzip(raw: &[u8]) -> Vec<u8> {
+    const MAX_DECOMPRESSED: u64 = 64 * 1024 * 1024;
+    if raw.len() >= 2 && raw[0] == 0x1f && raw[1] == 0x8b {
+        let mut out = Vec::new();
+        if GzDecoder::new(raw)
+            .take(MAX_DECOMPRESSED)
+            .read_to_end(&mut out)
+            .is_ok()
+            && !out.is_empty()
+        {
+            return out;
+        }
+    }
+    raw.to_vec()
+}
+
 fn dqd_fetch_bytes_route(
     url: &str,
     connect_secs: &str,
@@ -1246,7 +1264,8 @@ fn dqd_fetch_bytes_route(
             "--http1.1",
             "--ssl-no-revoke",
             "--tcp-nodelay",
-            "--compressed",
+            "-H",
+            "Accept-Encoding: gzip",
             "-L",
             "-A",
             UA,
@@ -1272,10 +1291,10 @@ fn dqd_fetch_bytes_route(
         .iter()
         .rposition(|b| *b == b'\n')
         .ok_or("缺少 HTTP 状态")?;
-    let (body, status) = (&o.stdout[..p], &o.stdout[p + 1..]);
+    let (raw_body, status) = (&o.stdout[..p], &o.stdout[p + 1..]);
     let code_str = String::from_utf8_lossy(status).trim().to_string();
     let code: u16 = code_str.parse().unwrap_or(0);
-    Ok((body.to_vec(), code))
+    Ok((maybe_gunzip(raw_body), code))
 }
 
 fn dqd_fetch_bytes_timeout(url: &str, connect_secs: &str, max_secs: &str) -> Result<Vec<u8>, String> {
@@ -3340,6 +3359,7 @@ fn allowed_update_url(url: &str, custom_mirror: Option<&str>) -> bool {
             | "fastly.jsdelivr.net"
             | "gh-proxy.com"
             | "ghfast.top"
+            | "ghproxy.io"
             | "mirror.ghproxy.com"
             | "gitee.com"
             | "gitcode.com"
@@ -3432,21 +3452,29 @@ fn get_app_version() -> String {
 async fn check_app_update(custom_mirror: Option<String>) -> Result<Value, String> {
     let mirror = sanitize_mirror_prefix(custom_mirror);
     tauri::async_runtime::spawn_blocking(move || {
+        let bust = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
         let raw_manifest = format!("https://raw.githubusercontent.com/{GH_REPO}/main/update.json");
+        let raw_fresh = format!("{raw_manifest}?t={bust}");
         let mut candidates: Vec<(&str, String)> = Vec::new();
         if let Some(ref m) = mirror {
-            candidates.push(("自定义镜像", format!("{m}/{raw_manifest}")));
+            candidates.push(("自定义镜像", format!("{m}/{raw_fresh}")));
         }
-        candidates.push((
-            "jsDelivr CDN",
-            format!("https://cdn.jsdelivr.net/gh/{GH_REPO}@main/update.json"),
-        ));
+        // Prefer non-cached real-time mirrors first so newly published versions appear immediately
+        // instead of waiting for jsDelivr's 12-hour @main branch CDN cache.
+        candidates.push(("gh-proxy", format!("https://gh-proxy.com/{raw_fresh}")));
+        candidates.push(("ghfast 镜像", format!("https://ghfast.top/{raw_fresh}")));
+        candidates.push(("GitHub Raw", raw_fresh));
         candidates.push((
             "Fastly CDN",
             format!("https://fastly.jsdelivr.net/gh/{GH_REPO}@main/update.json"),
         ));
-        candidates.push(("gh-proxy", format!("https://gh-proxy.com/{raw_manifest}")));
-        candidates.push(("GitHub Raw", raw_manifest));
+        candidates.push((
+            "jsDelivr CDN",
+            format!("https://cdn.jsdelivr.net/gh/{GH_REPO}@main/update.json"),
+        ));
 
         for (label, url) in candidates {
             if let Ok(txt) = curl_fetch_text(&url, "5", "9") {
@@ -3958,5 +3986,15 @@ mod tests {
         let mut bad = json!({});
         handle_envelope(json!({"code":"0401013","msg":"x"}), &mut bad);
         assert!(bad["error"].as_str().unwrap().contains("0401013"));
+    }
+
+    #[test]
+    fn maybe_gunzip_handles_gzip_and_plain() {
+        let plain = br#"{"ok":true,"msg":"hello"}"#;
+        assert_eq!(maybe_gunzip(plain), plain);
+        let mut e = GzEncoder::new(Vec::new(), Compression::default());
+        e.write_all(plain).unwrap();
+        let gz = e.finish().unwrap();
+        assert_eq!(maybe_gunzip(&gz), plain);
     }
 }
